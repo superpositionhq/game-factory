@@ -380,6 +380,24 @@ def ui_signature(sample, rows):
     return float(int(_hash([total, items], 8), 16) % (2 ** 31 - 1) + 1)
 
 
+def lead_of(sample, rows, field, measure):
+    """(Lab game grader 1.34.0) An actors measure's `lead` in one sample: the most `field` of the rows whose name
+    `lead` searches, minus the most of the other rows; the lead's own most when no other row has a value; None when no
+    lead row has one, or when more actors matched than the rows hold (the others are not all known)."""
+    if _count(sample.get("total")) and sample["total"] > len(rows):
+        return None
+    lead, rest = [], []
+    for r in rows:
+        value = number(field_of(r, field), measure.get("match"))
+        if value is None:
+            continue
+        named = isinstance(r.get("name"), str) and re.search(measure["lead"], r["name"]) is not None
+        (lead if named else rest).append(value)
+    if not lead:
+        return None
+    return max(lead) - max(rest) if rest else max(lead)
+
+
 def every_match(sample, rows, field, of):
     """`of` over every match of a sample whose matches outnumber its rows, from the plugin's summary of their values
     of `field` (`full`: n with a number, nonzero, sum, min, max); ROWS when the rows are the whole selection, for
@@ -619,6 +637,9 @@ def series(measure, probe):
                 continue
             if field in ("number", "clock"):
                 out.append((s["t"], (ui_number if field == "number" else ui_clock)(ui_text(rows))))
+                continue
+            if measure.get("lead") is not None:  # (Lab game grader 1.34.0) the lead's most over the others' most
+                out.append((s["t"], lead_of(s, rows, field, measure)))
                 continue
             whole = every_match(s, len(rows), field, measure["of"]) if measure.get("match") is None and not turned else ROWS
             if field == "count":

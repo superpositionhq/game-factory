@@ -371,6 +371,11 @@ with a key or the mouse.
   it, 90 and 90).
 - `match` (string values: text, names, enum-like strings, brush paths): a regular expression; the value is 1 when it
   matches, 0 when not. A string without `match` has no value.
+- `lead` (actors, Lab game grader 1.34.0): a regular expression searched in each selected actor's name. Each sample
+  then reads the most `field` of the actors it matches minus the most of the others the select picks (the lead's own
+  most when no other is picked; no value when none matches, or when more matched than the 200 rows hold). With a
+  number field and `"of": "max"`: "the sun stays the room's strongest directional light" is `select` the directional
+  lights, `"field": "prop:Intensity"`, `"lead": "^Sun$"`, `>= 0`.
 
 Rows and samples with no value are skipped by `of` and `agg` (`count`, `any`, `sum` of nothing are 0, `all` of nothing
 is 0, the others have no value). A probe whose measure has no value fails, with the reason in its detail (section 3).

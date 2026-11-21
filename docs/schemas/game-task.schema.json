@@ -225,6 +225,20 @@
           ],
           "default": null,
           "title": "Signed"
+        },
+        "lead": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead"
         }
       },
       "required": [
@@ -233,7 +247,8 @@
         "field"
       ],
       "title": "ActorsMeasure",
-      "type": "object"
+      "type": "object",
+      "description": "`lead` (1.34.0): a name pattern (searched in each selected actor's name); the measure then reads, each\nsample, the most `field` of the actors it matches minus the most of the others the select picks (the lead's own\nmost when no other is picked; nothing when none matches it, or when more matched than the rows hold, so the others\nare not all known). Whether one actor leads the rest: \"the sun stays the room's strongest directional light\" is\n`select` the directional lights, `field` prop:Intensity (or the light's), `lead` the sun's name, `of` max, >= 0."
     },
     "AssetMeasure": {
       "additionalProperties": false,

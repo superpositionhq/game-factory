@@ -44,3 +44,15 @@ class MeasureLimits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_lead_reads_the_named_actors_most_over_the_others(self):
+        sun = m(probe="actors", select={"class": "DirectionalLight"}, field="prop:Intensity", of="max", lead="^Sun$")
+
+        def row(name, value):
+            return {"name": name, "prop:Intensity": value}
+
+        self.assertEqual(probes.lead_of({}, [row("Sun", 9.0), row("Fill", 3.0)], "prop:Intensity", sun), 6.0)
+        self.assertEqual(probes.lead_of({}, [row("Sun", 2.0), row("Fill", 3.0)], "prop:Intensity", sun), -1.0)
+        self.assertEqual(probes.lead_of({}, [row("Sun", 9.0)], "prop:Intensity", sun), 9.0)
+        self.assertIsNone(probes.lead_of({}, [row("Fill", 3.0)], "prop:Intensity", sun))
+        self.assertIsNone(probes.lead_of({"total": 300}, [row("Sun", 9.0)] * 200, "prop:Intensity", sun))
