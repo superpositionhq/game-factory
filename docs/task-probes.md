@@ -93,6 +93,10 @@ Words used here:
       outside its own scroll box's view is scrolled to first, and a button something else is drawn over is not
       pressed: a miss (section 1.4). A click no button takes is made on its words as shown, when exactly one place
       on screen reads them: a menu row the game builds itself, a menu drawn on the HUD (section 1.4);
+    - a point (Lab game grader 1.36.0): `{"t": 5.0, "point": "Quit"}` puts the pointer on a control named as a click
+      names it (a button by its name, tag, type or words as shown; else its words as shown) and leaves it there, so it
+      shows its hover look; `"hold": 0.8` also holds the left button down there that long, so it shows its pressed
+      look. Take a `shot` while it is there;
     - the cursor: `{"t": 1.0, "cursor": [0.5, 0.6]}` moves the mouse cursor to a viewport point (fractions 0-1), both
       the pointer the UI sees and the game's own mouse position; a following `LeftMouseButton` press clicks there,
       whether the UI's button or a hit box the game paints itself (a canvas menu, a HUD);
@@ -371,6 +375,10 @@ with a key or the mouse.
   it, 90 and 90).
 - `match` (string values: text, names, enum-like strings, brush paths): a regular expression; the value is 1 when it
   matches, 0 when not. A string without `match` has no value.
+- `ended` (its own probe, Lab game grader 1.35.0): how the play ended, from the probe file. `"field": "quit"` reads 1
+  when the game shut itself down before the play's time ran out (a Quit button), 0 when the play ran to its time;
+  `"field": "at"` the second it shut down. A timed-out play writes the same exit lines to the log as a quit, so a log
+  measure cannot tell them apart: "the title's Quit button quits" is a play that clicks Quit, `ended` `quit` == 1.
 - `lead` (actors, Lab game grader 1.34.0): a regular expression searched in each selected actor's name. Each sample
   then reads the most `field` of the actors it matches minus the most of the others the select picks (the lead's own
   most when no other is picked; no value when none matches, or when more matched than the 200 rows hold). With a

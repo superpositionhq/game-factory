@@ -348,6 +348,19 @@ void UTaskProbe::LoadInputs(const FString& Path)
 			K.Value = (*Obj)->TryGetField(TEXT("value"));
 			(*Obj)->TryGetBoolField(TEXT("all"), K.bAll);
 		}
+		else if ((*Obj)->TryGetStringField(TEXT("point"), K.Widget) && !K.Widget.IsEmpty())
+		{
+			// (1.36.0) {"t", "point": "Quit", "hold": 0.8}: the pointer on a control named as a click names it, and stays
+			K.Kind = EScriptedKind::Click;
+			K.bPoint = true;
+			(*Obj)->TryGetNumberField(TEXT("hold"), K.PressFor);
+			K.PressFor = FMath::Clamp(K.PressFor, 0.0, 30.0);
+			if (!Texts)
+			{
+				Texts = MakeShared<FTaskProbeQueries>();
+				Texts->HookUi();
+			}
+		}
 		else if ((*Obj)->TryGetStringField(TEXT("widget"), K.Widget) && (*Obj)->TryGetBoolField(TEXT("click"), bClick) && bClick && !K.Widget.IsEmpty())
 		{
 			K.Kind = EScriptedKind::Click;
@@ -580,6 +593,15 @@ void UTaskProbe::SendInput(const FScriptedKey& K, UWorld* World, APlayerControll
 		PC->InputKey(FInputKeyEventArgs::CreateSimulated(K.Key, IE_Axis, (float)K.Axis, 1));
 		break;
 	case EScriptedKind::Click:
+		if (K.bPoint)
+		{
+			if (!PointAt(K, World, PC) && !ClickText(K, PC))
+			{
+				UE_LOG(LogTaskProbe, Log, TEXT("TaskProbe: nothing shown matches '%s' to point at"), *K.Widget);
+				Missed(K, TEXT("point"), K.Widget, TEXT("no visible button matches it, UMG or Slate"));
+			}
+			break;
+		}
 		if (UButton* Button = TaskProbe::FindButton(World, K.Widget))
 		{
 			if (ScrolledOrCovered(K, Button->GetCachedWidget(), FString::Printf(TEXT("%s (%s)"), *Button->GetName(), *Button->GetClass()->GetName())))
@@ -992,6 +1014,13 @@ bool UTaskProbe::ClickText(const FScriptedKey& K, APlayerController* PC)
 	{
 		return false;
 	}
+	if (K.bPoint)  // (1.36.0) a point input: the pointer stays on the text, the button held there only when asked
+	{
+		UE_LOG(LogTaskProbe, Log, TEXT("TaskProbe: pointing at %s at (%.3f, %.3f) for '%s', held %.2f s"), *Label, X, Y,
+			*K.Widget, K.PressFor);
+		HoldPointer(K.PressFor);
+		return true;
+	}
 	UE_LOG(LogTaskProbe, Log, TEXT("TaskProbe: clicking %s at (%.3f, %.3f) for '%s'"), *Label, X, Y, *K.Widget);
 	// the press in the next frame and the release 0.1 s after it, before every later input
 	FScriptedKey Press;
@@ -1005,6 +1034,73 @@ bool UTaskProbe::ClickText(const FScriptedKey& K, APlayerController* PC)
 	Inputs.Insert(Release, NextInput);
 	Inputs.Insert(Press, NextInput);
 	return true;
+}
+
+bool UTaskProbe::PointAt(const FScriptedKey& K, UWorld* World, APlayerController* PC)
+{
+	FVector2D At = FVector2D::ZeroVector;
+	FString Label;
+	TSharedPtr<SWidget> Control;
+	if (UButton* Button = TaskProbe::FindButton(World, K.Widget))
+	{
+		Control = Button->GetCachedWidget();
+		Label = FString::Printf(TEXT("%s (%s)"), *Button->GetName(), *Button->GetClass()->GetName());
+		if (Control.IsValid())
+		{
+			At = Control->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2D(0.5f, 0.5f));
+		}
+	}
+	else if (FSlateApplication::IsInitialized())
+	{
+		Control = TaskProbe::FindSlateButton(K.Widget, At, Label);
+	}
+	if (!Control.IsValid() || !PC)
+	{
+		return false;
+	}
+	if (ScrolledOrCovered(K, Control, Label))
+	{
+		return true;
+	}
+	const TSharedPtr<SViewport> Viewport = GameViewportWidget();
+	const FVector2D Size = Viewport.IsValid() ? FVector2D(Viewport->GetCachedGeometry().GetLocalSize()) : FVector2D::ZeroVector;
+	if (Size.X <= 0.0 || Size.Y <= 0.0)
+	{
+		return false;
+	}
+	const FVector2D Local = FVector2D(Viewport->GetCachedGeometry().AbsoluteToLocal(At));
+	FVector2D Absolute;
+	if (!MoveCursor(Local.X / Size.X, Local.Y / Size.Y, PC, Absolute))
+	{
+		return false;
+	}
+	UE_LOG(LogTaskProbe, Log, TEXT("TaskProbe: pointing at %s at (%.0f, %.0f), held %.2f s"), *Label, Absolute.X, Absolute.Y,
+		K.PressFor);
+	HoldPointer(K.PressFor);
+	return true;
+}
+
+void UTaskProbe::HoldPointer(double HoldSeconds)
+{
+	if (HoldSeconds <= 0.0)
+	{
+		return;
+	}
+	FScriptedKey Press;
+	Press.Kind = EScriptedKind::Key;
+	Press.Key = EKeys::LeftMouseButton;
+	Press.bPress = true;
+	Press.Time = Elapsed + 1e-6;
+	FScriptedKey Release = Press;
+	Release.bPress = false;
+	Release.Time = Elapsed + HoldSeconds;
+	int32 At = NextInput;  // the release among the later inputs by its time, so none waits behind it
+	while (At < Inputs.Num() && Inputs[At].Time <= Release.Time)
+	{
+		++At;
+	}
+	Inputs.Insert(Release, At);
+	Inputs.Insert(Press, NextInput);
 }
 
 bool UTaskProbe::ClickSlate(const FScriptedKey& K)

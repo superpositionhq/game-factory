@@ -103,6 +103,8 @@ private:
 		double Press = 0.0;  // tap: seconds the finger stays down; drag: seconds it stays at the last place before it lifts
 		bool bScrolled = false;  // click: made again after its scroll areas were scrolled to its control (no second scroll)
 		int32 TextFrames = -1;  // click: frames it has waited for the screen's texts (-1: not looked for by its text yet)
+		bool bPoint = false;  // (1.36.0) point: the pointer goes to the control named and stays there (its hover)
+		double PressFor = 0.0;  // point: seconds the left button is held down there (its pressed look), 0: none
 		TSharedPtr<class FJsonObject> When;  // shot: its event, as the grader hands it ({query, field, of, match, op, value, within})
 	};
 
@@ -163,6 +165,13 @@ private:
 	/** A click no button takes, made on its text as shown (game grader 1.18.0): true when it is done with (pressed,
 	 *  missed, or made again next frame while the screen's texts are read). */
 	bool ClickText(const FScriptedKey& K, class APlayerController* PC);
+	/** (1.36.0) A point input on a UMG or Slate button named by its text, tag or type: the pointer moved to its centre
+	 *  (it is hovered) and, for PressFor, the left button held there; false when no such button is shown (its text is
+	 *  looked for next, as a click's). */
+	bool PointAt(const FScriptedKey& K, class UWorld* World, class APlayerController* PC);
+	/** The left button held at the pointer for `HoldSeconds` from the next frame (none for 0): its press and its release
+	 *  put among the inputs in time order. */
+	void HoldPointer(double HoldSeconds);
 	/** The pointer moved to a viewport point (fractions) as a cursor input moves it: Slate's and the player's mouse. */
 	bool MoveCursor(double Fx, double Fy, class APlayerController* PC, FVector2D& OutAbsolute);
 	/** A click's control scrolled into its scroll areas' view, or found covered: true when the click is done with

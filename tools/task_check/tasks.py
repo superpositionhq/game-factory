@@ -16,7 +16,7 @@ TOOLS = os.path.dirname(HERE)
 REFS = ("tasks", "origin/tasks")  # where a game's tasks live (validate-game.py TASKS_REFS)
 STILL_WORKS = "still_works"  # the milestone of what a task must leave working (write-tasks section 5)
 RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
-           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard")
+           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended")
 SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
            "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard")
 # (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in

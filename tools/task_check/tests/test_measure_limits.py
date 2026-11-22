@@ -42,9 +42,6 @@ class MeasureLimits(unittest.TestCase):
         self.assertEqual(probes.measured({**salvos, "field": "spawned"}, probe)[0], 3.0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_lead_reads_the_named_actors_most_over_the_others(self):
         sun = m(probe="actors", select={"class": "DirectionalLight"}, field="prop:Intensity", of="max", lead="^Sun$")
 
@@ -56,3 +53,15 @@ if __name__ == "__main__":
         self.assertEqual(probes.lead_of({}, [row("Sun", 9.0)], "prop:Intensity", sun), 9.0)
         self.assertIsNone(probes.lead_of({}, [row("Fill", 3.0)], "prop:Intensity", sun))
         self.assertIsNone(probes.lead_of({"total": 300}, [row("Sun", 9.0)] * 200, "prop:Intensity", sun))
+
+    def test_ended_reads_whether_the_game_quit_itself_and_when(self):
+        quit_, at = m(probe="ended", field="quit"), m(probe="ended", field="at")
+        self.assertEqual(probes.measured(quit_, {"ended": "shutdown", "seconds": 8.0}), (1.0, None))
+        self.assertEqual(probes.measured(at, {"ended": "shutdown", "seconds": 8.0}), (8.0, None))
+        self.assertEqual(probes.measured(quit_, {"ended": "time", "seconds": 15.0}), (0.0, None))
+        self.assertIsNone(probes.measured(at, {"ended": "time", "seconds": 15.0})[0])
+        self.assertIsNone(probes.measured(quit_, {"seconds": 3.0})[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1855,7 +1855,8 @@
               "ui": "#/$defs/UiMeasure",
               "widgets": "#/$defs/WidgetsMeasure",
               "world": "#/$defs/WorldMeasure",
-              "heard": "#/$defs/HeardMeasure"
+              "heard": "#/$defs/HeardMeasure",
+              "ended": "#/$defs/EndedMeasure"
             },
             "propertyName": "probe"
           },
@@ -1928,6 +1929,9 @@
             },
             {
               "$ref": "#/$defs/HeardMeasure"
+            },
+            {
+              "$ref": "#/$defs/EndedMeasure"
             }
           ],
           "title": "Measure"
@@ -4273,7 +4277,8 @@
               "ui": "#/$defs/UiMeasure",
               "widgets": "#/$defs/WidgetsMeasure",
               "world": "#/$defs/WorldMeasure",
-              "heard": "#/$defs/HeardMeasure"
+              "heard": "#/$defs/HeardMeasure",
+              "ended": "#/$defs/EndedMeasure"
             },
             "propertyName": "probe"
           },
@@ -4349,6 +4354,9 @@
             },
             {
               "$ref": "#/$defs/HeardMeasure"
+            },
+            {
+              "$ref": "#/$defs/EndedMeasure"
             }
           ],
           "title": "Measure"
@@ -5476,6 +5484,9 @@
                 "$ref": "#/$defs/Click"
               },
               {
+                "$ref": "#/$defs/PointAt"
+              },
+              {
                 "$ref": "#/$defs/Cursor"
               },
               {
@@ -6542,6 +6553,68 @@
         "field"
       ],
       "title": "WorldMeasure",
+      "type": "object"
+    },
+    "EndedMeasure": {
+      "additionalProperties": false,
+      "description": "(1.35.0) How the play ended, as the probe recorded it: `quit` 1 when the game shut itself down before the play's\ntime ran out (a Quit button, a quit on its own), 0 when the play ran to its time; `at` the second it shut down\n(nothing when it ran to its time). A crash or a play that wrote no probe file reads nothing. An idle play that runs\nout of time writes the same exit lines to the log as a quit, so the log cannot tell the two apart; this can.",
+      "properties": {
+        "field": {
+          "enum": [
+            "quit",
+            "at"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "probe": {
+          "const": "ended",
+          "title": "Probe",
+          "type": "string"
+        }
+      },
+      "required": [
+        "probe",
+        "field"
+      ],
+      "title": "EndedMeasure",
+      "type": "object"
+    },
+    "PointAt": {
+      "additionalProperties": false,
+      "description": "(1.36.0) The pointer put on a control named as a click names it (a UMG or Slate button by its name, tag, type or\ntext as shown; else its text as shown, a menu painted on a canvas among them) and left there, so the control shows\nits hover look; with `hold` (seconds), the left button goes down there the frame after and stays down that long,\nso it shows its pressed look, then comes up (a click, where the control clicks on the release). The pointer moves\nas a `cursor` input moves it. A control not shown is a miss, as a click's. For a screenshot of the look, take a\n`shot` while the pointer is there (or while the button is held).",
+      "properties": {
+        "hold": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 30,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hold"
+        },
+        "point": {
+          "pattern": "^[^\\x00-\\x20\\x7f](?:[^\\x00-\\x1f\\x7f]{0,118}[^\\x00-\\x20\\x7f])?$",
+          "title": "Point",
+          "type": "string"
+        },
+        "t": {
+          "maximum": 1200,
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "point"
+      ],
+      "title": "PointAt",
       "type": "object"
     }
   },

@@ -1032,6 +1032,13 @@ def _measured(measure, probe, log=""):
         return float(sum(1 for line in (log or "").splitlines() if re.search(measure["pattern"], line))), None
     if probe is None:
         return None, "no samples in the window (the play wrote no probe file)"
+    if measure["probe"] == "ended":  # (Lab game grader 1.35.0) the game's own shutdown, or its time ran out
+        how = probe.get("ended")
+        if how not in ("shutdown", "time"):
+            return None, "the play recorded no ending (it crashed, or ended some other way)"
+        if measure["field"] == "quit":
+            return (1.0 if how == "shutdown" else 0.0), None
+        return (ended(probe), None) if how == "shutdown" else (None, "the play ran to its time: it never quit")
     since = None
     if measure.get("since") is not None:  # its window and `at` count from its event; no event, no value
         since, why = event_time(measure["since"], probe)

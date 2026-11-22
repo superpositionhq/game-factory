@@ -885,7 +885,7 @@ def measure_errors(n, measure):
     if probe == 'files':
         errs.extend(files_errors(n, measure))
     if probe in ('actors', 'widgets', 'components', 'asset', 'log', 'files'):
-        errs.extend(regex_errors(n, [measure.get('match'), measure.get('pattern')]))
+        errs.extend(regex_errors(n, [measure.get('match'), measure.get('pattern'), measure.get('lead')]))
     errs.extend(select_errors(n, None, measure))
     return errs
 
@@ -1805,7 +1805,7 @@ def play_refs(play):
         for key in SELECT_INPUTS:
             _walk_names(i.get(key), refs['names'], refs['paths'])
         _walk_names({'set': i.get('set')}, refs['names'], refs['paths'])   # the member a set input writes
-        spots = [i.get('widget') if i.get('click') else None, i.get('tap')] + list(i.get('drag') or [])
+        spots = [i.get('widget') if i.get('click') else None, i.get('point'), i.get('tap')] + list(i.get('drag') or [])
         for spot in spots:
             w = spot.get('widget') if isinstance(spot, dict) else spot
             if isinstance(w, str) and w.strip() and not any(ch in w for ch in '*?'):
