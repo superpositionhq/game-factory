@@ -275,6 +275,8 @@ ReplayScripts/, Gameplay/<slug>_S<n>.mp4, Screenshots/, Build/, manifest.json` (
 `Dataset/` folder holds the same minus `History/`, `Tasks/`, `Checks/`, `UEProject/` and `Build/`; the packager
 produces it and you commit it. The full dataset zip is `Dataset.zip` in
 the game folder, next to `Dataset/`: git-ignored (with `.dataset/`, the packager's scratch), never committed.
+Its files may unpack to at most 256 GiB in all: a bigger dataset is refused before it is read, since no check
+could read it all in its time.
 
 **README screenshots (user rule; required before the game is called content-complete).** `Docs/screenshots/` holds
 5-7 real gameplay stills (JPG, in Git LFS; from validated recordings' stills or the framing-gate screenshots, not

@@ -32,6 +32,9 @@ packs: problems with `Checks/` warn. `--checks-mode reject` makes those problems
 to reject mode. Packaging always requires valid checks and scores and ships `Checks/` (see
 [task-check.md](task-check.md)). Standard library Python 3.10+.
 
+A dataset's files may unpack to at most 256 GiB in all, four times the largest dataset upload. Both checks refuse
+a bigger one before reading any file in it, so every check can read a whole dataset in its time.
+
 ## The repo
 
 Everything needed to rebuild the game from the repo alone, tracked in git (binaries in Git LFS):
