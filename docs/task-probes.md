@@ -1104,6 +1104,9 @@ The checker never asks it, as it never asks a judge (section 4).
 - **At least one required probe.** Every task has at least one `probe` check with `"required": true` (the default);
   the validator refuses a task without one. A `seen` probe doesn't count: it is a model's reading (section 2.22). Every bug fix and correction has at least one required probe that the start
   fails for the reported reason and the fix passes.
+- **A task carries at least 10 required `still_works` probes and at least 30 checks in all** (the task bar of
+  2026-11-26, write-tasks section 1): the game's shared regression suite, minus what the task changes, reads the
+  features the task leaves alone; `validate-game.py` rejects a task under either number.
 - **`still_works` probes already pass at the start.** A required probe in the `still_works` milestone (the player
   still moves, the HUD still shows, the level still loads its scenario) must pass on the start: what still works must
   already work there, or the probe itself is broken and would fail every correct solution. (A still-works probe the

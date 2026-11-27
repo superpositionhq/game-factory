@@ -292,6 +292,57 @@ class Units(unittest.TestCase):
                          'difficulty \'easy\': a task is "hard" or "medium" (a game needs at least 4 "hard")')
 
 
+class TaskBar(unittest.TestCase):
+    """The task bar of 2026-11-26: at least 30 checks a task, at least 10 regression checks (required probes in
+    still_works), a large-feature task's seed a feature, and at least one large-feature task a game; errors for a game
+    made from now on, warnings with --task-bar warn."""
+
+    @staticmethod
+    def task(checks=30, still=10, tags=('long-thread',), kind='feature'):
+        probe = {'kind': 'probe', 'play': 'look', 'measure': {'probe': 'pawn', 'field': 'z', 'agg': 'min'},
+                 'expect': {'op': '>=', 'value': 0}}
+        keeps = [dict(probe, name=f'keep{i}', weight=0) for i in range(still)]
+        outcomes = [dict(probe, name=f'out{i}') for i in range(checks - still)]
+        return {'tags': list(tags), 'seed': {'kind': kind},
+                'milestones': [{'name': 'done', 'checks': outcomes}, {'name': 'still_works', 'checks': keeps}]}
+
+    def test_a_task_at_the_bar(self):
+        self.assertEqual(vg.task_size_errors(self.task()), [])
+        self.assertEqual(vg.task_size_errors(self.task(tags=('long-thread', 'large-feature'))), [])
+
+    def test_too_few_checks_or_regression_checks(self):
+        self.assertEqual(vg.task_size_errors(self.task(checks=29)),
+                         ['29 check(s), fewer than 30: every check counts (build, boot, probes, judges)'])
+        errs = vg.task_size_errors(self.task(checks=30, still=9))
+        self.assertEqual(len(errs), 1)
+        self.assertTrue(errs[0].startswith('9 regression check(s) (required probes in still_works), fewer than 10'))
+
+    def test_an_optional_or_judged_keep_is_no_regression_check(self):
+        t = self.task()
+        keeps = t['milestones'][1]['checks']
+        keeps[0]['required'] = False
+        keeps[1].update(kind='judge')
+        self.assertEqual(len(vg.regression_checks(t)), 8)
+        self.assertEqual(len(vg.task_checks(t)), 30)
+
+    def test_a_large_feature_is_a_feature(self):
+        errs = vg.task_size_errors(self.task(tags=('long-thread', 'large-feature'), kind='bug_fix'))
+        self.assertEqual(errs, ["tagged large-feature but seed.kind is 'bug_fix': a large feature is a \"feature\""])
+
+    def test_a_game_carries_a_large_feature(self):
+        self.assertEqual(vg.large_task_errors({'a': ['long-thread', 'large-feature'], 'b': ['long-thread']}), [])
+        self.assertEqual(len(vg.large_task_errors({'a': ['long-thread'], 'b': []})), 1)
+        self.assertEqual(vg.large_task_errors({}), [])
+
+    def test_errors_now_warnings_for_a_game_made_before(self):
+        thin = self.task(checks=20, still=3)
+        for mode, sev in (('reject', 'error'), ('warn', 'warning')):
+            with unittest.mock.patch.dict(vg.OPTS, task_bar=mode):
+                rep = vg.Report()
+                vg.report_task_bar(rep, 'tasks', 't', vg.task_size_errors(thin))
+                self.assertEqual([s for s, _a, _m in rep.items], [sev, sev])
+
+
 class Seen(unittest.TestCase):
     """A `seen` measure (text a model reads from a named shot; docs/task-probes.md 2.22) and the Lab's rules for it."""
     SCHEMA = vg.SCHEMAS['game-task']
@@ -848,9 +899,14 @@ class Example(unittest.TestCase):
         problems = [(sev, m) for sev, _a, m in rep.items if sev != 'note']
         self.assertEqual(problems, [('error', 'tasks: 1 task(s): a game ships at least 5 (write-tasks section 1)'),
                                     ('error', 'tasks: 1 hard task(s): a game needs at least 4 hard tasks; the '
-                                              'others may be medium (write-tasks section 1)')])
+                                              'others may be medium (write-tasks section 1)'),
+                                    ('error', 'tasks: 0 task(s) tagged large-feature: a game carries at least 1 large '
+                                              'feature task (a new play mode, map or level, or system) '
+                                              '(write-tasks section 1)')])
         self.assertEqual(vg.reference_only_names(repo, task), [])
-        self.assertEqual(len(vg.outcome_probes(task)), 4)
+        self.assertEqual(len(vg.outcome_probes(task)), 17)
+        self.assertEqual(len(vg.task_checks(task)), 30)
+        self.assertEqual(len(vg.regression_checks(task)), 10)
 
 class UnpackedSize(unittest.TestCase):
     def test_a_dataset_that_unpacks_past_the_bound_is_refused_unread(self):

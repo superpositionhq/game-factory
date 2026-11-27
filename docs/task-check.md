@@ -164,7 +164,10 @@ A task is **VALID** when all of this holds:
   passes is a keep that goes in `still_works`;
 - every required probe in the `still_works` milestone already passes at the start. What must keep working has to work
   before the change, or the probe is broken and would fail every correct solution. A still-works probe the start
-  measured nothing for (its play crashed, which is often the task's own bug) doesn't count against it;
+  measured nothing for (its play crashed, which is often the task's own bug) doesn't count against it. These are the
+  task's regression checks: with the reference passing every required check, each one holds on both sides, so it
+  reads behaviour the change leaves alone. A task needs at least 10 of them and at least 30 checks in all
+  (`validate-game.py` counts them; write-tasks section 1, the game's shared regression suite);
 - a no-op scores zero (local only: the cloud scores the no-op but doesn't refuse it; earning nothing is the owner's
   rule, write-tasks section 5): no check the start passes carries weight, so build, boot and `still_works` checks take
   `"weight": 0`. As the cloud's no-op is graded on every check, a weighted `log_absent` or `file_exists` is measured

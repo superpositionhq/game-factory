@@ -1,6 +1,6 @@
 ---
 name: write-tasks
-description: How to write the tasks a game ships with (Tasks/ on the repo's orphan tasks branch, never on main, one GameTask JSON per task, at least 5 and up to about 10 per game, at least 4 of them hard and the others medium) so an agent can be given them in the game-creation environment: the tasks branch and its worktree, the one bar every task meets (a long thread of multiple edits from the game's real history: many commits, many files, several systems, every task medium or hard, never easy or a single fix), the four kinds as where a thread comes from, picking seed.commit (the parent of the thread's first attempt) and seed.reference (its final accepted fix), observation-only briefs, play_map, milestones and deterministic probe checks (pass/fail never by pixels; one judge for the looks asked and kept; one required probe per issue), limits, and what keeps a task gradable and unleaked. Use when a game session writes, moves or reviews tasks, and before calling a game complete.
+description: How to write the tasks a game ships with (Tasks/ on the repo's orphan tasks branch, never on main, one GameTask JSON per task, at least 5 and up to about 10 per game, at least 4 of them hard and the others medium, at least one of them a large feature, every one with at least 30 checks and 10 regression checks) so an agent can be given them in the game-creation environment: the tasks branch and its worktree, the one bar every task meets (a long thread of multiple edits from the game's real history: many commits, many files, several systems, every task medium or hard, never easy or a single fix), the four kinds as where a thread comes from, picking seed.commit (the parent of the thread's first attempt) and seed.reference (its final accepted fix), observation-only briefs, play_map, milestones and deterministic probe checks (pass/fail never by pixels; one judge for the looks asked and kept; one required probe per issue), limits, and what keeps a task gradable and unleaked. Use when a game session writes, moves or reviews tasks, and before calling a game complete.
 ---
 
 # Writing a game's tasks
@@ -178,6 +178,55 @@ decoration earn nothing, and still frames cannot show how controls feel: write a
 player meets (the game-session skill's feel words point at what to measure), and a judge item only for what a frame
 can show.
 
+**Every task: at least 30 checks, at least 10 of them regression checks (owner, 2026-11-26).** A task is judged by
+how much of the game it holds to account, so a thin task is a weak task however long its thread. Every check counts
+toward the 30: build, boot, probes, judges. A regression check is a required probe in `still_works` that reads
+behaviour outside what the task asks to change and holds at both the start and the reference (the task check already
+holds every required `still_works` probe on both sides). Most of a task's checks belong to its asks: several
+scenarios for each stated rule, each case and number checked on its own, so partial work earns partial credit and a
+build that skips one case fails it. The validator rejects a task under either number.
+
+**One shared regression suite per game.** Write a game's regression checks once, not per task: a suite of 20 to 30
+probes over the game's core features (starting a game from the title or menu, the main loop a player repeats, each
+recorded scenario, saving and loading, the settings that exist, pause and resume, each mode and map), each a keep
+read the way section 5 says (a literal, or relative to the start, never calibrated; by what a player meets, never
+by a name only one commit has). Keep it on the tasks branch as `Regression/suite.json`, a list of checks outside
+`Tasks/` that nothing loads as a task, and check it once on the game's head with the task check (paste it into one
+task's `still_works`). Every task then takes the whole suite into its `still_works`, minus each check that reads
+something the task asks to change (a check of the very speed the task retunes goes; the menu it leaves alone stays),
+with a start-relative threshold where the task's start is older than the suite. A task left with fewer than 10
+regression checks after that cut gets more of its own keeps, read from the systems around its change. When the game
+gains a feature, add its checks to the suite.
+
+**Large features: at least one task a game (owner, 2026-11-26).** Besides the long threads above, every game carries
+at least one large-feature task: a new play mode, a new map or level, or a new system, taken from a span of the game's
+history that built it (`seed.kind` `feature`, the tags `long-thread` and `large-feature`). Its brief states the
+contract a player can observe and never how to build it: how the new thing is reached, by the words on the control
+that opens it; each rule, with its numbers; how it ends (a win, a loss, a timer, a score). Its checks come in
+layers:
+
+1. it builds and boots;
+2. the entry is reachable by its caption: a play clicks or taps the words the brief gives and the new mode, map or
+   system starts;
+3. each stated rule in several scripted scenarios, most of the task's checks: the rule holding, its numbers at and
+   past their limits, and the case the rule refuses;
+4. for a map or level, its properties and never its layout: every objective reachable from the spawn, the bounds
+   closed (nothing falls out of the world), the required things present in the stated numbers, a whole match or run
+   playable to its end;
+5. the look, by the `looks_as_asked` judge over several pictures of the new thing;
+6. regression of the modes and maps that existed before (the shared suite);
+7. saving, settings and pause inside the new mode.
+
+No check is tied to the reference's own names, coordinates, sizes, counts of parts or timing: another fair build of
+the same contract names, places and sizes things otherwise, and must pass. A rule the brief states with a number is
+held to that number; a quantity it leaves open is read as a property (reachable, present, ends), never as the
+reference's value.
+
+**Difficulty is what a strong model cannot do (owner, 2026-11-26).** The aim of every task is work that a current
+strong coding model does not finish in one run. A task such a model would solve in one run is not hard enough: give
+it more depth (a longer stretch of the thread, more of the contract, more cases of each rule, the systems around the
+change), never easier checks. Judge this in the session as section 6 says.
+
 ## 2. Picking the commits
 
 ### Starts on the engine (owner's rule, 2026-10-19)
@@ -312,7 +361,8 @@ in `still_works` with weight 0, never as a weight-0 probe beside the outcomes. T
    and passes on the reference. The required `looks_as_asked` judge goes here, with weight, when the brief asks for
    a look.
 4. `still_works`: probes that what must keep working still does (the player still moves, the HUD still shows, the
-   level still loads its scenario); the `looks_as_asked` judge goes here, weight 0, only when the brief asks for no
+   level still loads its scenario): at least 10 required ones, the game's shared regression suite minus what the task
+   changes (section 1); the `looks_as_asked` judge goes here, weight 0, only when the brief asks for no
    look but names a look to keep.
 5. `quality` (optional, never required): a `judge` for taste items no probe can capture ("reads as a castle",
    readability of text over the scene), and a `code_judge` for code quality.
@@ -1041,7 +1091,12 @@ Read each task this way:
 ## 6. Difficulty, limits and what the validator enforces
 
 - `difficulty` is `hard` (a game needs at least 4 `hard` tasks; the others may be `medium`, never `easy`; four is the
-  floor, so aim every task at hard), and `tags` hold `long-thread`.
+  floor, so aim every task at hard), and `tags` hold `long-thread`; a large-feature task also holds `large-feature`.
+- **The task bar of 2026-11-26 rejects** (section 1): `tools/validate-game.py` fails a task with fewer than 30 checks
+  or fewer than 10 required probes in `still_works`, a task tagged `large-feature` whose `seed.kind` is not
+  `feature`, and a game with no task tagged `large-feature`. A game made before that date, fixed for a project that
+  only warns on these, is validated with `--task-bar warn`: the same findings print as warnings. Never thin a task to
+  pass: these are floors, and the aim is work a strong model cannot finish in one run.
 - `limits`: 400 turns, 480 min, 150 USD, 1800 s tool timeout unless the task needs more; a long thread needs room.
 - `tools/validate-game.py` fails a task that is `easy`, has no `seed.reference`, has fewer than 3 required probes
   outside `still_works`, or has a required check (a probe, its play, a judge's plays) or a `play_map` that names
@@ -1163,8 +1218,10 @@ valid as the rules change.
 - **The brief** (section 3) is observation only: a numbered playtest report of what the player meets, the wanted
   outcome after each, the looks asked for, and the keeps. It names no class, file or tag, and no cause.
 - **`play_map`** (section 4) opens the village at night with `Scenario=2`, an option the start commit already parses.
-- **Four outcome probes, weight 2 each** (sections 1 and 5), one per reported problem, each reading what the player
-  meets in a play that reaches the moment: the brightness the player sees 3 m ahead (calibrated: a continuous
+- **Seventeen outcome probes, weight 2 each** (sections 1 and 5), several per reported problem, each reading what the
+  player meets in a play that reaches the moment (the lantern ahead, further ahead, while sprinting and on the stairs;
+  sprinting in each direction and on the stairs; the readout in each of those plays; the camera down, up and sprinting
+  on the stairs). The first four: the brightness the player sees 3 m ahead (calibrated: a continuous
   quantity the brief gives no number for), the sprint speed while Left Shift and W are held (the brief's own number:
   at the start sprinting is walking speed, so 1.5 times the start is 1.5 times walking), the bottom of the screen
   updating while sprinting (`ui` by a rect, so any build's readout counts, relative to the start), and the camera never
@@ -1173,8 +1230,10 @@ valid as the rules change.
   required item per look sentence of the brief, in the brief's own words, keyed `asked_`, and the square's look as a
   `keep_` item in the keep sentence's words; plays that show the lit path, the readout and the square (a
   `teleport_to` the well the start has); `before` and `reference` for like-for-like pictures.
-- **`still_works`**: one probe per other keep the brief names, every one weight 0: the coin counter (a literal) and
-  walking (relative to the start: a keep never calibrates).
+- **`still_works`**: ten regression probes, every one weight 0, from the game's shared suite (section 1): the keeps
+  the brief names, the coin counter (a literal) and walking (relative to the start: a keep never calibrates), and the
+  core features the task leaves alone (walking each way, the well and the cellar stairs still there, Escape still
+  pausing, the pause menu's Resume). Thirty checks in all.
 - **Nothing only the reference has**: every select, map and option exists at `seed.commit`; the new
   stamina HUD is read by where it is on screen, never by its widget's name.
 
@@ -1186,77 +1245,48 @@ valid as the rules change.
   "difficulty": "hard",
   "tags": ["long-thread"],
   "engine": "5.7",
-  "seed": {"game": "lantern-hollow", "kind": "correction",
-           "commit": "3f1c9a0b7d2e4f6a8b0c1d2e3f4a5b6c7d8e9f01",
-           "reference": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"},
+  "seed": {"game": "lantern-hollow", "kind": "correction", "commit": "3f1c9a0b7d2e4f6a8b0c1d2e3f4a5b6c7d8e9f01", "reference": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"},
   "play_map": "/Game/Maps/L_Village?Scenario=2",
   "limits": {"max_turns": 400, "max_minutes": 480, "max_usd": 150, "tool_timeout_seconds": 1800},
   "milestones": [
-    {"name": "builds", "checks": [{"name": "editor_builds", "kind": "build", "weight": 0}]},
-    {"name": "boots", "checks": [{"name": "boots_clean", "kind": "boot", "seconds": 60, "weight": 0,
-                                  "needs": ["editor_builds"]}]},
+    {"name": "builds", "checks": [
+      {"name": "editor_builds", "kind": "build", "weight": 0}
+    ]},
+    {"name": "boots", "checks": [
+      {"name": "boots_clean", "kind": "boot", "seconds": 60, "weight": 0, "needs": ["editor_builds"]}
+    ]},
     {"name": "fixed", "checks": [
-      {"name": "lantern_lights_path", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"],
-       "describe": "At night, the path a few steps ahead of the player is lit by the lantern: the brightness the player sees 3 m ahead of the camera.",
-       "play": "look",
-       "measure": {"probe": "light", "point": {"camera": true, "forward": 300}, "field": "brightness",
-                   "window": [5, 18], "agg": "mean"},
-       "expect": {"op": ">=", "calibrate": 0.5}},
-      {"name": "sprint_is_faster", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"],
-       "describe": "Holding Left Shift and W with the lantern, the player runs at least 1.5 times as fast as at the start, where sprinting was no faster than walking.",
-       "play": {"name": "sprint_with_lantern", "seconds": 12,
-                "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true},
-                           {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]},
-       "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"},
-       "expect": {"op": ">=", "start_times": 1.5}},
-      {"name": "stamina_readout_updates", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"],
-       "describe": "While the player sprints, something shown at the bottom of the screen updates as the stamina runs down.",
-       "play": {"name": "sprint_with_lantern", "seconds": 12,
-                "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true},
-                           {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]},
-       "measure": {"probe": "ui", "select": {"rect": [0.2, 0.8, 0.8, 1.0]}, "field": "signature",
-                   "window": [3, 9], "agg": "changes"},
-       "expect": {"op": ">=", "start_plus": 2}},
-      {"name": "player_in_view_on_cellar_stairs", "kind": "probe", "required": true, "weight": 2,
-       "needs": ["boots_clean"],
-       "describe": "Walking down the cellar stairs, nothing comes between the camera and the player at any moment.",
-       "play": {"name": "down_cellar_stairs", "seconds": 12,
-                "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150},
-                           {"t": 1.0, "key": "W", "press": true}, {"t": 9.0, "key": "W", "press": false}]},
-       "measure": {"probe": "camera", "field": "occluded", "window": [1.5, 10], "agg": "max"},
-       "expect": {"op": "<", "value": 1}},
-      {"name": "looks_as_asked", "kind": "judge", "required": true, "weight": 1, "needs": ["boots_clean"],
-       "before": true, "reference": true,
-       "question": "Walking and sprinting at night with the lantern, and beside the well, does the game look the way the request asks?",
-       "rubric": [
-         {"key": "asked_warm_amber_pool", "required": true,
-          "criterion": "The lantern's light falls as a warm amber pool on the ground ahead, not a white glare."},
-         {"key": "asked_stamina_amber_style", "required": true,
-          "criterion": "The stamina readout uses the same amber style as the coin counter."},
-         {"key": "keep_square_look", "required": true,
-          "criterion": "The village square keeps its look, lamp-lit houses around the well."}],
-       "plays": [
-         {"name": "lantern_path", "seconds": 10,
-          "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 6.0, "key": "W", "press": false},
-                     {"t": 7.0, "shot": "lantern_ahead"}]},
-         {"name": "sprint_with_lantern", "seconds": 12,
-          "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true},
-                     {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]},
-         {"name": "village_square", "seconds": 8,
-          "inputs": [{"t": 0.5, "teleport_to": {"tag": "VillageWell"}, "distance": 800},
-                     {"t": 3.0, "shot": "square"}]}]}]},
+      {"name": "lantern_lights_path", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "At night, the path a few steps ahead of the player is lit by the lantern: the brightness the player sees 3 m ahead of the camera.", "play": "look", "measure": {"probe": "light", "point": {"camera": true, "forward": 300}, "field": "brightness", "window": [5, 18], "agg": "mean"}, "expect": {"op": ">=", "calibrate": 0.5}},
+      {"name": "sprint_is_faster", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Holding Left Shift and W with the lantern, the player runs at least 1.5 times as fast as at the start, where sprinting was no faster than walking.", "play": {"name": "sprint_with_lantern", "seconds": 12, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"}, "expect": {"op": ">=", "start_times": 1.5}},
+      {"name": "stamina_readout_updates", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "While the player sprints, something shown at the bottom of the screen updates as the stamina runs down.", "play": {"name": "sprint_with_lantern", "seconds": 12, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"rect": [0.2, 0.8, 0.8, 1.0]}, "field": "signature", "window": [3, 9], "agg": "changes"}, "expect": {"op": ">=", "start_plus": 2}},
+      {"name": "player_in_view_on_cellar_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Walking down the cellar stairs, nothing comes between the camera and the player at any moment.", "play": {"name": "down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 9.0, "key": "W", "press": false}]}, "measure": {"probe": "camera", "field": "occluded", "window": [1.5, 10], "agg": "max"}, "expect": {"op": "<", "value": 1}},
+      {"name": "lantern_lights_path_further", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "At night, the ground 6 m ahead of the camera is lit by the lantern too.", "play": "look", "measure": {"probe": "light", "point": {"camera": true, "forward": 600}, "field": "brightness", "window": [5, 18], "agg": "mean"}, "expect": {"op": ">=", "calibrate": 0.5}},
+      {"name": "lantern_lights_path_while_sprinting", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "While the player sprints, the path 3 m ahead stays lit by the lantern.", "play": {"name": "sprint_with_lantern", "seconds": 12, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "light", "point": {"camera": true, "forward": 300}, "field": "brightness", "window": [3, 8], "agg": "mean"}, "expect": {"op": ">=", "calibrate": 0.5}},
+      {"name": "lantern_lights_cellar_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "On the cellar stairs, the steps 3 m ahead are lit by the lantern.", "play": {"name": "down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 9.0, "key": "W", "press": false}]}, "measure": {"probe": "light", "point": {"camera": true, "forward": 300}, "field": "brightness", "window": [2, 9], "agg": "mean"}, "expect": {"op": ">=", "calibrate": 0.5}},
+      {"name": "sprint_is_faster_backwards", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Holding Left Shift and S, the player runs at least 1.5 times as fast as at the start.", "play": {"name": "sprint_back", "seconds": 12, "inputs": [{"t": 1.0, "key": "S", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "S", "press": false}]}, "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"}, "expect": {"op": ">=", "start_times": 1.5}},
+      {"name": "sprint_is_faster_to_the_left", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Holding Left Shift and A, the player runs at least 1.5 times as fast as at the start.", "play": {"name": "sprint_left", "seconds": 12, "inputs": [{"t": 1.0, "key": "A", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "A", "press": false}]}, "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"}, "expect": {"op": ">=", "start_times": 1.5}},
+      {"name": "sprint_is_faster_to_the_right", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Holding Left Shift and D, the player runs at least 1.5 times as fast as at the start.", "play": {"name": "sprint_right", "seconds": 12, "inputs": [{"t": 1.0, "key": "D", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "D", "press": false}]}, "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"}, "expect": {"op": ">=", "start_times": 1.5}},
+      {"name": "sprint_is_faster_on_the_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Sprinting down the cellar stairs is at least 1.5 times as fast as at the start.", "play": {"name": "sprint_down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "pawn", "field": "speed", "window": [3, 8], "agg": "max"}, "expect": {"op": ">=", "start_times": 1.5}},
+      {"name": "stamina_readout_updates_running_back", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "While the player sprints backwards, the readout at the bottom of the screen updates.", "play": {"name": "sprint_back", "seconds": 12, "inputs": [{"t": 1.0, "key": "S", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "S", "press": false}]}, "measure": {"probe": "ui", "select": {"rect": [0.2, 0.8, 0.8, 1.0]}, "field": "signature", "window": [3, 9], "agg": "changes"}, "expect": {"op": ">=", "start_plus": 2}},
+      {"name": "stamina_readout_updates_running_left", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "While the player sprints to the left, the readout at the bottom of the screen updates.", "play": {"name": "sprint_left", "seconds": 12, "inputs": [{"t": 1.0, "key": "A", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "A", "press": false}]}, "measure": {"probe": "ui", "select": {"rect": [0.2, 0.8, 0.8, 1.0]}, "field": "signature", "window": [3, 9], "agg": "changes"}, "expect": {"op": ">=", "start_plus": 2}},
+      {"name": "stamina_readout_updates_on_the_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Sprinting down the cellar stairs, the readout at the bottom of the screen updates.", "play": {"name": "sprint_down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"rect": [0.2, 0.8, 0.8, 1.0]}, "field": "signature", "window": [3, 9], "agg": "changes"}, "expect": {"op": ">=", "start_plus": 2}},
+      {"name": "player_in_view_up_cellar_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Walking back up the cellar stairs, nothing comes between the camera and the player.", "play": {"name": "up_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "S", "press": true}, {"t": 9.0, "key": "S", "press": false}]}, "measure": {"probe": "camera", "field": "occluded", "window": [1.5, 10], "agg": "max"}, "expect": {"op": "<", "value": 1}},
+      {"name": "player_in_view_sprinting_down_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Sprinting down the cellar stairs, nothing comes between the camera and the player.", "play": {"name": "sprint_down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, "measure": {"probe": "camera", "field": "occluded", "window": [1.5, 10], "agg": "max"}, "expect": {"op": "<", "value": 1}},
+      {"name": "player_on_screen_on_cellar_stairs", "kind": "probe", "required": true, "weight": 2, "needs": ["boots_clean"], "describe": "Walking down the cellar stairs, the player stays on screen at every moment.", "play": {"name": "down_cellar_stairs", "seconds": 12, "inputs": [{"t": 0.5, "teleport_to": {"tag": "CellarStairs"}, "distance": 150}, {"t": 1.0, "key": "W", "press": true}, {"t": 9.0, "key": "W", "press": false}]}, "measure": {"probe": "camera", "field": "pawn_on_screen", "window": [1.5, 10], "agg": "min"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "looks_as_asked", "kind": "judge", "required": true, "weight": 1, "needs": ["boots_clean"], "before": true, "reference": true, "question": "Walking and sprinting at night with the lantern, and beside the well, does the game look the way the request asks?", "rubric": [{"key": "asked_warm_amber_pool", "required": true, "criterion": "The lantern's light falls as a warm amber pool on the ground ahead, not a white glare."}, {"key": "asked_stamina_amber_style", "required": true, "criterion": "The stamina readout uses the same amber style as the coin counter."}, {"key": "keep_square_look", "required": true, "criterion": "The village square keeps its look, lamp-lit houses around the well."}], "plays": [{"name": "lantern_path", "seconds": 10, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 6.0, "key": "W", "press": false}, {"t": 7.0, "shot": "lantern_ahead"}]}, {"name": "sprint_with_lantern", "seconds": 12, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 2.0, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 10.0, "key": "W", "press": false}]}, {"name": "village_square", "seconds": 8, "inputs": [{"t": 0.5, "teleport_to": {"tag": "VillageWell"}, "distance": 800}, {"t": 3.0, "shot": "square"}]}]}
+    ]},
     {"name": "still_works", "checks": [
-      {"name": "coin_counter_still_shows", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"],
-       "describe": "The coin counter in the top-left corner still shows a number.",
-       "play": "look",
-       "measure": {"probe": "ui", "select": {"kind": "text", "rect": [0, 0, 0.35, 0.15]}, "field": "text",
-                   "match": "\\d+", "of": "any", "window": [3, 18], "agg": "min"},
-       "expect": {"op": ">=", "value": 1}},
-      {"name": "walking_still_moves", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"],
-       "describe": "Walking with W, A, S and D still moves the player about as far as at the start.",
-       "play": "drive",
-       "measure": {"probe": "pawn", "field": "moved", "agg": "max"},
-       "expect": {"op": ">=", "start_times": 0.8}}]}
+      {"name": "coin_counter_still_shows", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "The coin counter in the top-left corner still shows a number.", "play": "look", "measure": {"probe": "ui", "select": {"kind": "text", "rect": [0, 0, 0.35, 0.15]}, "field": "text", "match": "\\d+", "of": "any", "window": [3, 18], "agg": "min"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "walking_still_moves", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Walking with W, A, S and D still moves the player about as far as at the start.", "play": "drive", "measure": {"probe": "pawn", "field": "moved", "agg": "max"}, "expect": {"op": ">=", "start_times": 0.8}},
+      {"name": "walking_back_still_moves", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Walking back with S still moves the player about as far as at the start.", "play": {"name": "walk_back", "seconds": 10, "inputs": [{"t": 1.0, "key": "S", "press": true}, {"t": 7.0, "key": "S", "press": false}]}, "measure": {"probe": "pawn", "field": "moved", "agg": "max"}, "expect": {"op": ">=", "start_times": 0.8}},
+      {"name": "walking_left_still_moves", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Walking left with A still moves the player about as far as at the start.", "play": {"name": "walk_left", "seconds": 10, "inputs": [{"t": 1.0, "key": "A", "press": true}, {"t": 7.0, "key": "A", "press": false}]}, "measure": {"probe": "pawn", "field": "moved", "agg": "max"}, "expect": {"op": ">=", "start_times": 0.8}},
+      {"name": "walking_right_still_moves", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Walking right with D still moves the player about as far as at the start.", "play": {"name": "walk_right", "seconds": 10, "inputs": [{"t": 1.0, "key": "D", "press": true}, {"t": 7.0, "key": "D", "press": false}]}, "measure": {"probe": "pawn", "field": "moved", "agg": "max"}, "expect": {"op": ">=", "start_times": 0.8}},
+      {"name": "coin_counter_shows_while_walking", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "While the player walks, the coin counter in the top-left corner still shows a number.", "play": "drive", "measure": {"probe": "ui", "select": {"kind": "text", "rect": [0, 0, 0.35, 0.15]}, "field": "text", "match": "\\d+", "of": "any", "window": [3, 18], "agg": "min"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "village_well_still_stands", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "The well still stands in the village.", "play": "look", "measure": {"probe": "actors", "select": {"tag": "VillageWell"}, "field": "count", "agg": "min"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "cellar_stairs_still_there", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "The cellar stairs are still there.", "play": "look", "measure": {"probe": "actors", "select": {"tag": "CellarStairs"}, "field": "count", "agg": "min"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "escape_still_pauses", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Escape still pauses the game.", "play": {"name": "pause", "seconds": 8, "inputs": [{"t": 2.0, "key": "Escape", "press": true}, {"t": 2.1, "key": "Escape", "press": false}]}, "measure": {"probe": "world", "field": "paused", "window": [3, 7], "agg": "max"}, "expect": {"op": ">=", "value": 1}},
+      {"name": "pause_menu_still_offers_resume", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "The pause menu still shows its Resume button.", "play": {"name": "pause", "seconds": 8, "inputs": [{"t": 2.0, "key": "Escape", "press": true}, {"t": 2.1, "key": "Escape", "press": false}]}, "measure": {"probe": "ui", "select": {"kind": "text"}, "field": "text", "match": "^Resume$", "of": "any", "window": [3, 7], "agg": "max"}, "expect": {"op": ">=", "value": 1}}
+    ]}
   ]
 }
 ```
