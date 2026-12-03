@@ -368,8 +368,9 @@ built, never out of a count made at the end, so mark them as the work happens:
   will take several rounds: track it as a task?" On yes, append a `task.open` row (`actor` agent): `target` the
   thread's slug, `params`: `{"direction": "<its user.direction row id>", "ask": "<what is wanted, in a player's
   words>", "start": "<current commit>", "plan": "<what a player will see when it is done, and which probe or judge
-  reads it>"}`. A thread opens only on the person's direction or playtest issue, never on your own idea, and never
-  after the fact.
+  reads it>", "lead": "<the kind of work it leads with: physics, scene, ai, animation, procgen, save, perf, audio,
+  rules or hud (docs/task-strength.md)>"}`. A thread opens only on the person's direction or playtest issue, never on
+  your own idea, and never after the fact.
 - **Plan before the fix.** Write the plan before any code of the fix exists, so the check cannot lean on names,
   places or timings the fix will invent.
 - **Work.** Each commit on the thread carries `Task: <slug>` beside its `Direction:` line.
@@ -379,8 +380,9 @@ built, never out of a count made at the end, so mark them as the work happens:
 
 **The person never has to remember these steps: you ask, at the moment each is due** (a full round is ready to play;
 two versions to choose from; a fix to judge; a direction worth tracking as a task). After each playtest round, verdict
-and closed thread, show a short progress card in plain words: task threads open and closed (closed out of 5),
-playtest rounds played, issues still open, and what comes next. A game that nears the end with fewer than 5 closed
+and closed thread, show a short progress card in plain words: task threads open and closed (closed out of 5, and their
+lead kinds against the mix: at least 2 physics or mechanism threads, at least 1 scene thread, at most 1 HUD thread in
+5), playtest rounds played, issues still open, and what comes next. A game that nears the end with fewer than 5 closed
 threads needs more real work, not tasks made up at the end.
 
 **Feel words and starting numbers (owner, 2026-11-19).** When the person's words describe feel, look first where the

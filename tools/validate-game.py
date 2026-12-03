@@ -5,7 +5,8 @@
     python tools/validate-game.py --dataset <Dataset.zip|folder>  # a dataset alone (what a consumer receives)
     options: --no-layout (skip tools/validate-dataset.ps1), --no-zip, --json <file>, --quiet,
              --checks-mode warn|reject (writer checks default to warnings during rollout),
-             --task-bar reject|warn (the task bar of 2026-11-26 rejects a game made from now on)
+             --task-bar reject|warn (the task bar of 2026-11-26 rejects a game made from now on),
+             --strength-bar reject|warn (docs/task-strength.md holds every task with a lead: tag)
 
 Checks the repo (required files, engine, .gitignore, Git LFS for binaries, README images, banned names,
 assets.manifest.json in the one unified format with every listed file committed under Content/ or RawAssets/,
@@ -42,6 +43,7 @@ class Report:
 # ---- a small JSON Schema subset validator (type, required, properties, additionalProperties: false, minProperties,
 # ---- enum, const, pattern, minLength, minimum, items, minItems, $ref "#/$defs/...") --------------------------------
 import task_rubric  # noqa: E402
+import task_strength  # noqa: E402  (tools/task_strength.py, beside this file)
 from writer_checks import _is, check_schema, check_errors, score_errors, task_checks
 
 
@@ -386,7 +388,7 @@ def check_dataset(rep, path, area='dataset'):
 
 
 LFS_PTR = re.compile(rb'^version https://git-lfs\.github\.com/spec/v1\r?\noid sha256:([0-9a-f]{64})\r?\nsize ([0-9]+)')
-OPTS = {'hash': True, 'quick': False, 'checks_mode': 'warn', 'task_bar': 'reject'}
+OPTS = {'hash': True, 'quick': False, 'checks_mode': 'warn', 'task_bar': 'reject', 'strength_bar': 'reject'}
 # account names too generic to check as a word (same rule as package-game.ps1 Test-NameTerm)
 GENERIC_NAMES = ('dev', 'devs', 'developer', 'user', 'users', 'admin', 'administrator', 'root', 'test', 'tester', 'guest', 'owner',
                  'default', 'build', 'builder', 'player', 'unknown', 'noreply', 'github', 'author', 'agent', 'claude', 'codex',
@@ -2044,6 +2046,7 @@ def check_task(rep, a, label, t, game, has_commit):
     for e in thread_errors(t, len(outcome_probes(t))):
         rep.error(a, f'{label}: {e} (write-tasks section 1: only long threads of multiple edits)')
     report_task_bar(rep, a, label, task_size_errors(t))
+    report_strength(rep, a, label, task_strength.errors(t))
     if judged:
         rep.note(a, f'{label}: required judge check(s) {judged}: only the judge of the brief\'s looks is required '
                     '(`looks_as_asked`); other judges should be "required": false quality checks')
@@ -2063,6 +2066,27 @@ TASKS_REFS = ('tasks', 'origin/tasks')   # where a game's tasks live: its orphan
 
 def _git(repo, *args):
     return subprocess.run(['git', '-C', repo, *args], capture_output=True)
+
+
+def report_strength(rep, area, label, errs):
+    """docs/task-strength.md (owner, 2026-12-03) holds a task that carries a lead: tag, and a game whose every task
+    does: an error, unless --strength-bar warn makes it a warning. A task without a lead tag (every task written
+    before 2026-12-03) is never held to it, so no task that exists can fail on it."""
+    report = rep.warn if OPTS.get('strength_bar') == 'warn' else rep.error
+    for e in errs:
+        report(area, f'{label}: {e} (docs/task-strength.md)')
+
+
+def workflow_rows(repo, ref):
+    """The rows of tasks-workflow.jsonl on the tasks branch `ref` ([] when it has none)."""
+    r = _git(repo, 'show', f'{ref}:tasks-workflow.jsonl')
+    rows = []
+    for line in r.stdout.decode('utf-8', 'replace').splitlines() if r.returncode == 0 else []:
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            continue
+    return rows
 
 
 def check_repo_tasks(rep, repo, files=None):
@@ -2147,6 +2171,11 @@ def check_repo_tasks(rep, repo, files=None):
     for e in task_bar_errors(levels):
         rep.error(a, f'{ref}: {e} (write-tasks section 1)')
     report_task_bar(rep, a, ref, large_task_errors(tags))
+    leads = {n: task_strength.lead({'tags': v}) for n, v in tags.items()}
+    report_strength(rep, a, ref, task_strength.mix_errors(leads))
+    for n in task_strength.second_solution_missing(workflow_rows(repo, ref), sorted(n for n, k in leads.items() if k)):
+        report_strength(rep, a, f'{ref}:Tasks/{n}.json', 'no task.write row in tasks-workflow.jsonl names a second, '
+                       'different correct solution (params.second_solution)')
     rep.note(a, f'{len(paths)} task(s) on {ref} (at least {MIN_TASKS}, up to about 10, every one a long thread)')
 
 
@@ -2383,6 +2412,8 @@ def check_tasks(rep, area, v, m):
     for e in task_bar_errors(levels):
         rep.error(a, f'Tasks/: {e}')
     report_task_bar(rep, a, 'Tasks/', large_task_errors(tags))
+    report_strength(rep, a, 'Tasks/', task_strength.mix_errors({n: task_strength.lead({'tags': v})
+                                                                     for n, v in tags.items()}))
     if commits is None and folders:
         rep.note(a, 'seed commits not checked against History/ (bundle not unpacked: --quick)')
     mt = m.get('tasks')
@@ -2821,6 +2852,9 @@ def main():
     ap.add_argument('--task-bar', choices=('reject', 'warn'), default='reject',
                     help='the task bar of 2026-11-26 (30 checks, 10 regression checks, a large feature task) rejects '
                          'a game made from now on; warn for a game made before it')
+    ap.add_argument('--strength-bar', choices=('reject', 'warn'), default='reject',
+                    help='docs/task-strength.md (2026-12-03) rejects a task that carries a lead: tag and breaks it; '
+                         'warn makes those findings warnings; tasks without a lead tag are never held to it')
     ap.add_argument('--no-hash', action='store_true', help='skip hashing History/ LFS objects')
     ap.add_argument('--quick', action='store_true', help='skip unpacking the History/ bundle')
     ap.add_argument('--rules-only', action='store_true',
@@ -2851,6 +2885,7 @@ def main():
     OPTS['quick'] = a.quick
     OPTS['checks_mode'] = a.checks_mode
     OPTS['task_bar'] = a.task_bar
+    OPTS['strength_bar'] = a.strength_bar
     if not a.repo and not a.dataset:
         ap.error('give a game repo or --dataset')
     rep = Report()

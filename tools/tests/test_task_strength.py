@@ -1,0 +1,197 @@
+"""Check strength and the task mix (docs/task-strength.md, tools/task_strength.py). Run:
+    python -m unittest discover -s tools/tests -p "test_task_strength.py" -v
+The same file in game-factory, godot-game-factory and unity-game-factory."""
+
+import copy, importlib.util, json, os, re, sys, unittest
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(TOOLS)
+sys.path.insert(0, TOOLS)
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(TOOLS, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+vg = _load('validate_game_strength', 'validate-game.py')
+import task_rubric  # noqa: E402
+import task_strength as ts  # noqa: E402
+
+with open(os.path.join(REPO, 'docs', 'task-strength.md'), encoding='utf-8') as _f:
+    DOC = _f.read()
+BLOCKS = re.findall(r'```json\n(.*?)```', DOC, re.S)
+SEED = {'game': 'crate-yard', 'kind': 'feature', 'commit': '1' * 40, 'reference': '2' * 40}
+
+
+def full_example():
+    """The doc's section 8 example, made a task the validator reads (it carries no brief or seeds of its own)."""
+    t = json.loads(BLOCKS[-1])
+    return dict(t, name='crate-yard-feat-cargo-rides', seed=dict(SEED))
+
+
+def single_checks():
+    """Every one-check example of sections 2 and 3 (one JSON object a line)."""
+    out = []
+    for b in BLOCKS[:-1]:
+        for line in b.strip().splitlines():
+            out.append(json.loads(line))
+    return out
+
+
+class DocExamples(unittest.TestCase):
+    def test_full_example_meets_every_rule(self):
+        t = full_example()
+        self.assertEqual(ts.errors(t), [])
+        self.assertEqual(task_rubric.errors(t), [])
+        self.assertEqual(vg.task_semantic_errors(t), [])
+        self.assertEqual(vg.noop_errors(t), [])
+
+    def test_every_check_example_parses_under_the_probe_rules(self):
+        checks = single_checks()
+        self.assertGreaterEqual(len(checks), 8)
+        plays = {}
+        for c in checks:
+            if c.get('kind') == 'probe':
+                self.assertEqual(vg.probe_errors(c, SEED, SEED['reference'], plays), [], c['name'])
+            elif 'weight' in c and 'checks' in c:
+                self.assertEqual(task_rubric.item_errors(c, 1), [], c.get('id'))
+
+    def test_doc_names_no_buyer_or_model(self):
+        for word in ('Qwen', 'Kimi', 'K3.1', 'Alibaba', 'GPT', 'Gemini', 'Claude', 'Sonnet', 'Opus'):
+            self.assertNotIn(word, DOC)
+
+
+class Rules(unittest.TestCase):
+    def test_a_task_without_a_lead_tag_is_never_held(self):
+        t = full_example()
+        t['tags'] = ['long-thread']
+        t['milestones'] = t['milestones'][:2]
+        t.pop('rubric')
+        self.assertEqual(ts.errors(t), [])
+
+    def test_lead_tags(self):
+        t = full_example()
+        t['tags'] = ['long-thread', 'lead:physics', 'lead:scene']
+        self.assertIn('more than one lead', ts.errors(t)[0])
+        t['tags'] = ['lead:explosions']
+        self.assertIn('more than one lead', ts.errors(t)[0])
+        t['tags'] = ['lead:hud']
+        self.assertEqual(ts.lead(t), 'hud')
+
+    def test_rubric_required(self):
+        t = full_example()
+        t.pop('rubric')
+        self.assertTrue(any('rubric' in e for e in ts.errors(t)))
+
+    def test_widget_text_share(self):
+        t = full_example()
+        ui = {'name': 'crash_banner_shows', 'kind': 'probe', 'required': True, 'weight': 2, 'needs': ['boots_clean'],
+              'describe': 'A banner shows after the crash.', 'play': 'look',
+              'measure': {'probe': 'ui', 'select': {'kind': 'text'}, 'field': 'text', 'match': 'CRASH', 'of': 'any',
+                          'agg': 'max'}, 'expect': {'op': '>=', 'value': 1}}
+        t['milestones'][2]['checks'].append(ui)
+        t['rubric'].insert(2, dict(t['rubric'][1], id='R03', description='A banner shows.', checks=['crash_banner_shows']))
+        for n, i in enumerate(t['rubric'], 1):
+            i['id'] = f'R{n:02d}'
+        self.assertAlmostEqual(ts.widget_text_share(t), 10 / 40)
+        self.assertEqual(ts.errors(t), [])
+        t['rubric'][0]['weight'] = 3
+        self.assertGreater(ts.widget_text_share(t), 0.25)
+        self.assertTrue(any('UI text' in e for e in ts.errors(t)))
+        t['tags'] = ['lead:hud']
+        self.assertFalse(any('UI text' in e for e in ts.errors(t)))
+
+    def test_share_without_a_rubric_reads_check_weights(self):
+        t = full_example()
+        t.pop('rubric')
+        self.assertEqual(ts.widget_text_share(t), 0.0)
+
+    def test_two_sided_pair(self):
+        t = full_example()
+        self.assertEqual(ts.two_sided_pairs(t)[0], ('crash_throws_cargo', 'cargo_stays_on_gentle_drive'))
+        hard = t['milestones'][2]['checks'][0]
+        hard['expect'] = {'op': '>=', 'start_plus': 0}
+        self.assertTrue(any('two-sided' in e for e in ts.errors(t)))
+
+    def test_exercise_minimum(self):
+        t = full_example()
+        t['milestones'][3]['checks'] = [c for c in t['milestones'][3]['checks'] if c['name'] != 'hard_crash_exercised']
+        for i in t['rubric']:
+            i['checks'] = [n for n in i['checks'] if n != 'hard_crash_exercised']
+        self.assertEqual(ts.unexercised_plays(t), ['hard_crash'])
+        self.assertTrue(any('hard_crash' in e and 'exercised' in e for e in ts.errors(t)))
+
+    def test_invariants(self):
+        t = full_example()
+        self.assertEqual(len(ts.invariants(t)), 4)
+        for c in t['milestones'][3]['checks']:
+            if isinstance(c.get('play'), dict):
+                c['play'] = dict(c['play'], every=0.5)
+        self.assertTrue(any('invariant' in e for e in ts.errors(t)))
+
+    def test_an_end_reading_is_no_invariant(self):
+        c = copy.deepcopy(full_example()['milestones'][3]['checks'][0])
+        self.assertTrue(ts.is_invariant(c))
+        c['measure']['window'] = [18, 20]
+        self.assertFalse(ts.is_invariant(c))
+        c['measure'].pop('window')
+        c['measure']['at'] = 'end'
+        self.assertFalse(ts.is_invariant(c))
+
+    def test_penalty_names_a_probe(self):
+        t = full_example()
+        self.assertEqual(ts.probe_penalties(t), ['R05', 'R06'])
+
+    def test_mix(self):
+        self.assertEqual(ts.mix_errors({'a': 'physics', 'b': 'physics', 'c': 'scene', 'd': 'hud', 'e': 'ai'}), [])
+        errs = ts.mix_errors({'a': 'hud', 'b': 'hud', 'c': 'scene', 'd': 'rules', 'e': 'physics'})
+        self.assertEqual(len(errs), 2)
+        self.assertIn('lead:hud', errs[0])
+        self.assertIn('lead:physics', errs[1])
+        self.assertEqual(ts.mix_errors({'a': 'hud', 'b': 'hud', 'c': ''}), [])
+        ten = {str(n): k for n, k in enumerate(['physics'] * 4 + ['scene'] * 2 + ['hud'] * 2 + ['ai'] * 2)}
+        self.assertEqual(ts.mix_errors(ten), [])
+
+    def test_second_solution_note(self):
+        rows = [{'op': 'task.write', 'target': 'Tasks/a.json', 'params': {'second_solution': 'joints that break'}},
+                {'op': 'task.write', 'target': 'Tasks/b.json', 'params': {}}]
+        self.assertEqual(ts.second_solution_missing(rows, ['a', 'b', 'c']), ['b', 'c'])
+
+
+class Validator(unittest.TestCase):
+    def report(self, t, bar='reject'):
+        rep = vg.Report() if hasattr(vg, 'Report') else None
+        if rep is None:
+            self.skipTest('no Report class')
+        old = vg.OPTS.get('strength_bar')
+        vg.OPTS['strength_bar'] = bar
+        try:
+            vg.report_strength(rep, 'repo: Tasks', 'x', ts.errors(t))
+        finally:
+            vg.OPTS['strength_bar'] = old
+        return rep
+
+    def test_errors_by_default_warnings_on_request(self):
+        t = full_example()
+        t['tags'] = ['lead:physics']
+        t.pop('rubric')
+        self.assertGreater(self.report(t).count('error'), 0)
+        rep = self.report(t, 'warn')
+        self.assertEqual(rep.count('error'), 0)
+        self.assertGreater(rep.count('warning'), 0)
+
+    def test_skill_example_is_untouched(self):
+        skill = [d for d in os.listdir(os.path.join(REPO, 'skills')) if d.endswith('write-tasks')][0]
+        with open(os.path.join(REPO, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        example = json.loads(re.findall(r'```json\n(.*?)```', text[text.index('## 9.'):], re.S)[0])
+        self.assertEqual(ts.lead(example), '')
+        self.assertEqual(ts.errors(example), [])
+        self.assertLessEqual(ts.widget_text_share(example), ts.MAX_WIDGET_SHARE)
+
+
+if __name__ == '__main__':
+    unittest.main()

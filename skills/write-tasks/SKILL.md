@@ -1,6 +1,6 @@
 ---
 name: write-tasks
-description: How to write the tasks a game ships with (Tasks/ on the repo's orphan tasks branch, never on main, one GameTask JSON per task, at least 5 and up to about 10 per game, at least 4 of them hard and the others medium, at least one of them a large feature, every one with at least 30 checks and 10 regression checks) so an agent can be given them in the game-creation environment: the tasks branch and its worktree, the one bar every task meets (a long thread of multiple edits from the game's real history: many commits, many files, several systems, every task medium or hard, never easy or a single fix), the four kinds as where a thread comes from, picking seed.commit (the parent of the thread's first attempt) and seed.reference (its final accepted fix), observation-only briefs, play_map, milestones and deterministic probe checks (pass/fail never by pixels; one judge for the looks asked and kept; one required probe per issue), limits, and what keeps a task gradable and unleaked. Use when a game session writes, moves or reviews tasks, and before calling a game complete.
+description: How to write the tasks a game ships with (Tasks/ on the repo's orphan tasks branch, never on main, one GameTask JSON per task, at least 5 and up to about 10 per game, at least 4 of them hard and the others medium, at least one of them a large feature, every one with at least 30 checks and 10 regression checks) so an agent can be given them in the game-creation environment: the tasks branch and its worktree, the one bar every task meets (a long thread of multiple edits from the game's real history: many commits, many files, several systems, every task medium or hard, never easy or a single fix), the four kinds as where a thread comes from, picking seed.commit (the parent of the thread's first attempt) and seed.reference (its final accepted fix), observation-only briefs, play_map, milestones and deterministic probe checks (pass/fail never by pixels; one judge for the looks asked and kept; one required probe per issue), limits, and what keeps a task gradable and unleaked. Every task written from 2026-12-03 also follows docs/task-strength.md (a lead: tag, the task mix, coupled two-sided checks, exercise minimums, whole-play invariants, shortcut penalties, a named second solution). Use when a game session writes, moves or reviews tasks, and before calling a game complete.
 ---
 
 # Writing a game's tasks
@@ -129,15 +129,21 @@ than 10 qualifying threads, ship fewer tasks.
 written and the outcome never checked in the running game. Prefer threads that settled these, and give each one its
 own probe in a play that reaches the moment:
 
-- **Feedback that must show in play**: a HUD readout, a marker, a sound or an effect when the event happens (a play
-  that triggers the event, then `ui`, `drawn`, `audio`, `lit`);
-- **A look change**: colours, materials, dressing, HUD art (`drawn` base colour, `lit`, `screen`, `pieces`, relative to
-  the start);
-- **Menu, pause and back flows**: Escape or Back closes what it opened and returns where it came from (a task play
-  with the keys, then `ui`);
+- **A mechanism judged in play**: a body, a load, a rope, a vehicle, water, a door with weight behaving right under
+  gentle and under hard input, coming to rest after the last push and never passing through what it rests on, over
+  several plays (docs/task-strength.md, sections 2 and 3);
+- **Scene composition judged in play**: a layout whose every goal is reachable, bounds that hold, structure that
+  stands, the player framed in tight and in open places, light where it is asked (a teleport to each spot, then the
+  outcome);
+- **What shows only once the game runs**: a supply that runs out, a countdown, a pursuer that gives up, a warning tied
+  to an approach, a range limit (a play that runs to the moment);
+- **The feature in a second place**: every other level, mode, round or screen the feature must hold in, a check each;
 - **A tuned outcome judged in play**: seen or not seen at a distance, holds or breaks under load, passable, winnable
   (a teleport to the spot, then the outcome);
-- **Many small requirements in one span**: one probe each, so a single dropped item shows.
+- **Many small requirements in one span**: one probe each, so a single dropped item shows;
+- **Feedback when the event happens**: a marker, a sound or an effect (`drawn`, `audio`, `lit`). A HUD readout is one
+  item that agrees with the game's state; a gameplay outcome is read from the world, never from the HUD's text about
+  it (docs/task-strength.md, "Widget text carries at most a quarter").
 
 Threads that strong agents solve in minutes: one system's logic, a feature whose outcome the code alone shows, a brief
 that points at the system. Hiding the list of problems (a brief that reports the symptoms a player meets, not a
@@ -275,6 +281,35 @@ checks of one mechanism. Every task meets all five:
 
 The validator cannot read these from a task's file, so they are judged in the session (section 6), as the person
 reviews each task.
+
+**Check strength and the task mix (owner, 2026-12-03).** Every task written from 2026-12-03 follows
+[docs/task-strength.md](../../docs/task-strength.md), which this skill does not repeat; each rule there has a worked
+example in this engine's probes:
+
+1. **Its lead.** The task carries one `lead:<kind>` tag (`physics`, `scene`, `ai`, `animation`, `procgen`, `save`,
+   `perf`, `audio`, `rules`, `hud`). Of every 5 tasks of a game, at most 1 is led by the HUD, menus or text, at least
+   2 by physics or a mechanism, at least 1 by scene composition (layout, placement, structure, camera framing, light,
+   level geometry that plays). In a task not led by the HUD, checks that read UI text or UI rectangles carry at most a
+   quarter of the positive weight: read the world state the HUD reports.
+2. **Coupled two-sided checks**: for each feature, a gentle play that must never do X and a hard play that must
+   always do X, the same measure on both.
+3. **Exercise minimums**: a required `*_exercised` probe on every task play that holds an outcome, proving the
+   behaviour happened enough to be judged.
+4. **Invariants over the whole play**: "never" and "always" as `min` or `max` over every sample at 0.1 s, on several
+   plays (other routes, other spots), never one reading at the end.
+5. **Shortcut counter-checks**: for each shortcut the task invites (presence only, less passes, nothing passes, one
+   value, sign not effect, always yes), its counter-check, as a rubric penalty item or a required weight-0 check where
+   the start passes it; and the hidden house-rule penalty for a controls manual left on screen.
+6. **Mechanisms the engine does not give**, checked through physical results (stillness after the last disturbance,
+   nothing rising above where it fell from, nothing inside a band it must not enter, things resting where they are
+   supported), never through which component a build used.
+7. **Fairness in the same rule**: name a second, different correct solution in the task's hidden notes
+   (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`) and hold every check to it; checks read
+   results; hidden pass lines stay hidden; nothing asserts a name, order, format or timing the instruction does not
+   give.
+
+The validator holds every task with a lead tag to these (section 6); a task without one, every task written before
+2026-12-03, is not touched: never add a lead tag to a shipped or returned task.
 
 ## 2. Picking the commits
 
@@ -1150,6 +1185,12 @@ Read each task this way:
   `feature`, and a game with no task tagged `large-feature`. A game made before that date, fixed for a project that
   only warns on these, is validated with `--task-bar warn`: the same findings print as warnings. Never thin a task to
   pass: these are floors, and the aim is work a strong model cannot finish in one run.
+- **Check strength and the task mix (owner, 2026-12-03)**: on every task with a `lead:` tag the validator rejects a
+  task without the buyer's rubric or without a penalty item that names a probe, checks of UI text or UI rectangles
+  over 25% of the positive weight outside `lead:hud`, no two-sided pair, a task play with an outcome probe and no
+  `*_exercised` probe on it, fewer than 2 whole-play invariant probes on 2 task plays, and a task with no
+  `second_solution` note; on a game whose every task has a lead tag, the mix rule (docs/task-strength.md, section 7).
+  `--strength-bar warn` makes these warnings. A task without a lead tag is never held to them.
 - `limits`: 400 turns, 480 min, 150 USD, 1800 s tool timeout unless the task needs more; a long thread needs room.
 - `tools/validate-game.py` fails a task that is `easy`, has no `seed.reference`, has fewer than 3 required probes
   outside `still_works`, or has a required check (a probe, its play, a judge's plays) or a `play_map` that names
@@ -1218,6 +1259,9 @@ half (`milestones`: probes, rubrics, questions, `log_absent` patterns; and `seed
 
 | pitfall | rule |
 |---|---|
+| a gameplay feature (fuel running out, a car knocked out, a wave cleared) was checked by reading the HUD's text, so a build that printed the words passed | read the world state the HUD reports; a HUD readout is one item; UI text at most a quarter of the weight outside `lead:hud` (docs/task-strength.md) |
+| a "never" was read once at the end of the play, or a play that never did the thing passed "nothing went wrong" | `min` or `max` over every sample at 0.1 s on several plays, and a required `*_exercised` probe on the same play (docs/task-strength.md, rules 2 and 3) |
+| one setting passed a feature check: crates glued to the truck, or thrown at any touch | a coupled two-sided pair: a gentle play that never does X and a hard play that always does X (docs/task-strength.md, rule 1) |
 | checks or log patterns shown in the brief | the agent gets the brief only |
 | an ask in the brief that no check reads, so Lab sends the game back | read each task against its checks before packing (section 5, "Every ask has a check") |
 | a model judge misread screenshots and failed a correct fix (or passed a wrong one) | required probes for what can be measured; only the brief's own looks in the one required judge (`looks_as_asked`, items keyed `asked_` or `keep_`), each item concrete and decidable from the screenshots; every other judge `"required": false` |
@@ -1288,6 +1332,11 @@ half (`milestones`: probes, rubrics, questions, `log_absent` patterns; and `seed
 | a brief rejected by a content filter (injury wording) | neutral technical words: mesh, bones, pose, hit, reaction |
 
 ## 9. Example: one full task
+
+This example shows the format of a whole task. It carries no `lead:` tag, as tasks written before 2026-12-03 do,
+and its HUD checks carry under a quarter of its weight. For which task to write and how strong its checks must be,
+the model is docs/task-strength.md, section 8: a physics-led task's two-sided pair, exercise minimums, whole-play
+invariants, penalty items and rubric. A task written today carries both.
 
 One task that follows every rule of this skill, for a made-up game, Lantern Hollow (a third-person night game). Its
 thread is a `correction`: four rounds of playtest directions about night play, answered over four commits in the
