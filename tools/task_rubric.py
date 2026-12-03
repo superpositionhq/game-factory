@@ -146,9 +146,13 @@ def errors(t):
 
 
 def start_shows_no_progress(found, start_rows):
-    """The compared checks of the progress gate when the start fails none of them (or there is none): every delivery
-    would score 0, so the task is INVALID. None when the start fails one."""
-    _, compared, _ = progress(found, start_rows)
+    """What makes a rubric task INVALID at its task check, as check names, or None (the Lab's game grader 1.47.0): the
+    compared checks the start already passes (a 'must not happen' check in an outcome milestone: a grade never measures
+    the start for a literal threshold, so an untouched start would score), else every compared check when the start
+    fails none of them, or there is none (every delivery would score 0)."""
+    _, compared, flipped = progress(found, start_rows)
+    if flipped:
+        return flipped
     passed = {r["name"]: r["passed"] for r in start_rows}
     return None if any(not passed.get(n, False) for n in compared) else compared
 

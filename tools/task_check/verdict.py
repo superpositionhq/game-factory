@@ -144,8 +144,12 @@ def verdict(task, reference, start):
     why, notes = [], []
     if task.get("rubric") and start is not None:  # the progress gate (the Lab's game grader 1.45.0)
         shown = task_rubric.start_shows_no_progress(task["rubric"], start["checks"])
-        if shown is not None:
-            why.append(f"progress gate: the start fails none of {', '.join(shown) or 'no compared check'}, so every "
+        passed = {c["name"] for c in start["checks"] if c["passed"]}
+        if shown and passed.issuperset(shown):  # (Lab game grader 1.47.0)
+            why.append(f"progress gate: the start passes {', '.join(shown)}, so an untouched start would score: move "
+                       "each to still_works (required) or make it a penalty item's")
+        elif shown is not None:
+            why.append(f"progress gate: it compares {', '.join(shown) or 'no check'}, so every "
                        "delivery would score 0: give an outcome milestone a feature check the start fails")
     required = tasks.gating(task)
     still = tasks.still_works(task)
