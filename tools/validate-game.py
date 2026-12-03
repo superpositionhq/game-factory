@@ -1059,6 +1059,9 @@ def nears(o):
         for k, v in o.items():
             if k == 'near' and isinstance(v, dict):
                 yield v
+            elif k == 'near' and isinstance(v, list):  # an actor select near any of several points
+                yield from (one for one in v if isinstance(one, dict))
+                continue
             yield from nears(v)
     elif isinstance(o, list):
         for v in o:
@@ -1207,6 +1210,8 @@ def measure_errors(n, measure):
             errs.append(f'check {n}: an `asset` measure reads a prop:<property> and takes no select')
         elif map_ is not None and sel is None:
             errs.append(f'check {n}: a `map` measure selects its actors (`select`)')
+        if isinstance(sel, dict) and isinstance(sel.get('near'), list):
+            errs.append(f'check {n}: a map as saved is selected near one fixed point, never a list of them')
         if isinstance(sel, dict):
             near = sel.get('near') if isinstance(sel.get('near'), dict) else {}
             point = near.get('point') if isinstance(near.get('point'), dict) else {}

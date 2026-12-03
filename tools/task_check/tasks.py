@@ -131,7 +131,7 @@ def select(s):
         if v is None:
             continue
         if k == "near":
-            out[k] = near(v)
+            out[k] = [near(one) for one in v] if isinstance(v, list) else near(v)
         elif k in ("owner", "has"):
             out[k] = select(v)
         else:

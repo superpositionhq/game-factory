@@ -576,7 +576,9 @@ the probe reads nothing or the play ends up somewhere else. Select what the thre
 is (`has`, `near`, `ui` with a `rect` or text, `drawn`, `lit`, `changed`; a part's direction by `components`
 `world_yaw`/`world_pitch` with `near`, not `world_yaw:<Component>`). Select a thing the task asks to move by what it
 is, never by where the old one was: no `near` sphere around its place at the start, which a correct build moves it
-out of. `validate-game.py` refuses a name the reference has and the start lacks wherever a required check or the
+out of. Where the ask leaves the place open ("fighters at another people's town", any of several), select near
+every place it allows: an actor select's `near` takes a list of 2 to 8 points, and an actor near any one of them
+counts once; a check near only the place the reference chose fails a correct build that chose another. `validate-game.py` refuses a name the reference has and the start lacks wherever a required check or the
 task's `play_map` uses it: a required probe's selects, a component in a field such as `world_yaw:<Component>` or a
 `prop:` member, and every play of a required probe or judge: a click's, tap's or drag's control, a `teleport_to`,
 `face`, `pin`, `damage`, `set` or `where` select or member, a shot's `when`, a map it opens and its URL options and

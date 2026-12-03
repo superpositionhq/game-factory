@@ -340,6 +340,7 @@ struct FSel
 	FString Class, Tag, Name;
 	bool bPlayer = false;
 	FNearSel Near;
+	TArray<FNearSel> AnyNear;  // an actor select's `near` as a list: near any one of them, each actor counted once
 	TSharedPtr<FHasSel> Has;  // only with `has`
 	TArray<FWhereSel> Where;  // only with `where`
 	bool bNotPlayer = false;  // player: false, anything but the player pawn
@@ -402,6 +403,20 @@ static FSel ParseSel(const TSharedPtr<FJsonObject>& O)
 		S.bNotPlayer = !bPlayerField;
 	}
 	S.Near = ParseNear(O);
+	const TArray<TSharedPtr<FJsonValue>>* Nears = nullptr;
+	if (O->TryGetArrayField(TEXT("near"), Nears))
+	{
+		for (const TSharedPtr<FJsonValue>& N : *Nears)
+		{
+			const TSharedPtr<FJsonObject>* NO = nullptr;
+			FNearSel One = ParseNearObject(N.IsValid() && N->TryGetObject(NO) ? *NO : TSharedPtr<FJsonObject>());
+			if (!One.IsSet())
+			{
+				One.Point = MakeShared<FJsonObject>();  // not a near object: near nothing
+			}
+			S.AnyNear.Add(One);
+		}
+	}
 	const TSharedPtr<FJsonObject>* Has = nullptr;
 	if (O->TryGetObjectField(TEXT("has"), Has) && Has->IsValid())
 	{
@@ -497,6 +512,21 @@ static void FindActors(UWorld* World, APlayerController* PC, const FSel& S, int3
 	{
 		return;
 	}
+	// near as a list: each of its points resolved; one that doesn't resolve (its actor gone) is near nothing, and when
+	// none does nothing matches
+	TArray<TPair<const FNearSel*, FVector>> AnyNearP;
+	for (const FNearSel& N : S.AnyNear)
+	{
+		FVector P = FVector::ZeroVector;
+		if (ResolvePoint(N.Point, World, PC, Depth + 1, P))
+		{
+			AnyNearP.Emplace(&N, P);
+		}
+	}
+	if (S.AnyNear.Num() > 0 && AnyNearP.Num() == 0)
+	{
+		return;
+	}
 	FVector HasNearP = FVector::ZeroVector;  // has: the point its component must be near
 	if (S.Has.IsValid() && S.Has->Near.IsSet() && !ResolvePoint(S.Has->Near.Point, World, PC, Depth + 1, HasNearP))
 	{
@@ -522,6 +552,11 @@ static void FindActors(UWorld* World, APlayerController* PC, const FSel& S, int3
 			return false;
 		}
 		if (bNear && !S.Near.Holds(NearP, A->GetActorLocation()))
+		{
+			return false;
+		}
+		if (AnyNearP.Num() > 0 && !AnyNearP.ContainsByPredicate([A](const TPair<const FNearSel*, FVector>& N)
+			{ return N.Key->Holds(N.Value, A->GetActorLocation()); }))
 		{
 			return false;
 		}
