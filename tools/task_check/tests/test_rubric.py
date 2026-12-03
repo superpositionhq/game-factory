@@ -1,5 +1,5 @@
 """The buyer's rubric as validate-game and the task check hold it (tools/task_rubric.py), as the Lab's game grader
-1.44.0 does: the item and task rules, the 20% warning, and a side's score from its check rows."""
+1.45.0 does: the item and task rules, the 20% warning, and a side's score from its check rows."""
 
 import os
 import sys

@@ -2018,7 +2018,7 @@ def check_task(rep, a, label, t, game, has_commit):
         rep.error(a, f'{label}: {e}')
     for e in task_semantic_errors(t)[:5]:
         rep.error(a, f'{label}: {e}')
-    for e in task_rubric.errors(t)[:5]:  # the buyer's rubric, as the Lab's game grader 1.44.0 holds it
+    for e in task_rubric.errors(t)[:5]:  # the buyer's rubric, as the Lab's game grader 1.45.0 holds it
         rep.error(a, f'{label}: {e}')
     for w in task_rubric.warnings(t):
         rep.warn(a, f'{label}: {w}')

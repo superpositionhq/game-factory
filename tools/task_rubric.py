@@ -1,4 +1,4 @@
-"""A task's rubric: the buyer's weighted score, as the Lab's game grader 1.44.0 holds it (its game_grader.rubric; the
+"""A task's rubric: the buyer's weighted score, as the Lab's game grader 1.45.0 holds it (its game_grader.rubric; the
 Lab's docs/planning/2026-12-03_game-task-rubric/spec.md). Standard library only.
 
 A task may carry `rubric` in its grader half: the buyer's items (id, description, dimension, criterion_type,
