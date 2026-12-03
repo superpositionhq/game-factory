@@ -135,7 +135,22 @@ def errors(t):
     left = [n for n in kinds if n not in named]
     if left:
         errs.append(f"rubric: every check is an item's; {', '.join(left)} no item names")
+    groups = {c.get("name"): m.get("name") for m in t.get("milestones") or [] if isinstance(m, dict)
+              for c in m.get("checks") or [] if isinstance(c, dict)}
+    rows = [{"name": n, "group": groups.get(n), "kind": k, "passed": False} for n, k in kinds.items()]
+    if not progress(found, rows)[1]:
+        errs.append("rubric: no check the progress gate can compare: a feature or fix check of an outcome milestone "
+                    "(not builds, boots, still_works or quality), not a build, boot, log, package or file check, named "
+                    "by no penalty item; without one every delivery scores 0")
     return errs
+
+
+def start_shows_no_progress(found, start_rows):
+    """The compared checks of the progress gate when the start fails none of them (or there is none): every delivery
+    would score 0, so the task is INVALID. None when the start fails one."""
+    _, compared, _ = progress(found, start_rows)
+    passed = {r["name"]: r["passed"] for r in start_rows}
+    return None if any(not passed.get(n, False) for n in compared) else compared
 
 
 def warnings(t):

@@ -39,6 +39,8 @@ trace probes an older task still carries."""
 
 import math
 
+import task_rubric  # tools/task_rubric.py (the checker runs with tools/ on its path)
+
 from . import probes, tasks
 
 TASK_ERROR = "task error"  # a check's detail when no version of the game can pass it (check.Grade.task_error)
@@ -140,6 +142,11 @@ def verdict(task, reference, start):
     """(valid, why, notes) from the reference's and the start's check rows ({"checks": [{name, kind, passed,
     detail}]}). `reference` None: a start-only check."""
     why, notes = [], []
+    if task.get("rubric") and start is not None:  # the progress gate (the Lab's game grader 1.45.0)
+        shown = task_rubric.start_shows_no_progress(task["rubric"], start["checks"])
+        if shown is not None:
+            why.append(f"progress gate: the start fails none of {', '.join(shown) or 'no compared check'}, so every "
+                       "delivery would score 0: give an outcome milestone a feature check the start fails")
     required = tasks.gating(task)
     still = tasks.still_works(task)
     build = tasks.fails_at_start(task)

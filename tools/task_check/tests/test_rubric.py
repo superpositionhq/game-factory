@@ -83,3 +83,34 @@ class Rubric(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProgressRules(unittest.TestCase):
+    def test_a_task_with_nothing_to_compare_and_a_start_that_fails_nothing(self):
+        bare = {"milestones": [{"name": "still_works", "checks": [{"name": "keeps", "kind": "probe"}]},
+                               {"name": "done", "checks": [{"name": "no_manual", "kind": "probe"}]}],
+                "rubric": [item(1, 10, ["keeps"]), item(2, 10, ["keeps"]), item(3, -3, ["no_manual"])]}
+        self.assertTrue(any(e.startswith("rubric: no check the progress gate can compare")
+                            for e in task_rubric.errors(bare)))
+        start = [{"name": "a", "group": "done", "kind": "probe", "passed": True, "detail": "x"},
+                 {"name": "b", "group": "done", "kind": "probe", "passed": False, "detail": "x"}]
+        self.assertIsNone(task_rubric.start_shows_no_progress(GOOD, start))
+        start[1]["passed"] = True
+        self.assertEqual(task_rubric.start_shows_no_progress(GOOD, start), ["a", "b"])
+
+
+class Verdict(unittest.TestCase):
+    def test_a_start_that_fails_no_compared_check_makes_the_task_invalid(self):
+        from helpers import probe, task_with
+
+        from task_check import verdict
+
+        task = {**task_with(probe("a"), probe("b")),
+                "rubric": [item(1, 10, ["a"]), item(2, 10, ["a"]), item(3, -3, ["b"])]}
+        group = task["milestones"][0]["name"]
+        start = {"checks": [{"name": n, "kind": "probe", "group": group, "passed": True, "detail": "x",
+                             "required": True, "weight": 1} for n in ("a", "b")]}
+        _, why, _ = verdict.verdict(task, None, start)
+        self.assertTrue(any(w.startswith("progress gate: the start fails none of a") for w in why), why)
+        start["checks"][0]["passed"] = False
+        self.assertFalse(any(w.startswith("progress gate") for w in verdict.verdict(task, None, start)[1]))
