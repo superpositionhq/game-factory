@@ -8,6 +8,8 @@
 //
 // A select's near ({"point", "radius"}) may also give a height band, "z_min" and/or "z_max" (cm; world heights, or offsets
 // from the point's own z with "z_relative": true): a thing matches only when its place is within the radius and the band.
+// An actor select's near may be a list of them: an actor matches when it is near any one of them, so it is counted once
+// however many it is near; a point that doesn't resolve is near nothing.
 //
 // Rows are capped at 200 per sample, never the counts: "total" is how many matched, and when more matched than the
 // rows hold, "full": {"<field>": {"n", "nonzero", "sum", "min", "max"}} sums up every match's numeric value of each field

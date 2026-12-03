@@ -412,7 +412,13 @@ else first; `pawn_on_screen` = 1 when the pawn's centre projects inside the view
   - `class`: the actor's class or any parent class, by name without prefix letters (`SCCastlePiece` matches
     `ASCCastlePiece` and its Blueprint children); a Blueprint class by its asset name (`BP_Wall_C`).
   - `tag`: an actor tag. `name`: a wildcard on the actor's name or label.
-  - `near`: within `radius` cm of a point. `{"player": true}`: the player pawn.
+  - `near`: within `radius` cm of a point. Or a list of 2 to 8 nears, `"near": [{"point": ..., "radius": 4000},
+    {"point": ..., "radius": 4000}]`: an actor near any one of them matches, each by its own point, radius and band,
+    and is counted once however many it is near; a point that doesn't resolve is near nothing, and when none does
+    nothing matches. Use it where the ask names no single place ("fighters at another people's town"): a check that
+    picks one place the ask leaves open fails a correct build that went to another. Only an actor select takes the
+    list (a map as saved, a components, pieces, audio or drawn `near` takes one point). `{"player": true}`: the player
+    pawn.
   - `has`: a component the actor carries, `{"has": {"class": ..., "lit": true, "visible": true, "near": {"point":
     <Point>, "radius": cm}}}`: the actor matches when at least one of its own components (registered, editor-only
     ones left out) matches every key given. `class` is the component's class or a parent, as a `components` select

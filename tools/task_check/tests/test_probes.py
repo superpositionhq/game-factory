@@ -1125,6 +1125,21 @@ class OutcomeReadings(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(bad)):
                 task_with(probe(measure={"probe": "actors", "select": {"near": bad}, "field": "count"}))
 
+    def test_an_actor_select_near_any_of_several_points(self):
+        kite = {"point": {"xyz": [4500, -600, 0]}, "radius": 4000}
+        heron = {"point": {"xyz": [-5200, 3100, 0]}, "radius": 4000, "z_max": 500}
+        both = m(probe="actors", select={"class": "TBUnit", "near": [kite, heron]}, field="count")
+        sent = probes.needs(both)[0]["select"]["near"]
+        self.assertEqual([n["point"]["xyz"] for n in sent], [[4500.0, -600.0, 0.0], [-5200.0, 3100.0, 0.0]])
+        self.assertEqual(sent[1]["z_max"], 500.0)
+        one = m(probe="actors", select={"class": "TBUnit", "near": kite}, field="count")
+        self.assertEqual(probes.needs(one)[0]["select"]["near"]["point"]["xyz"], [4500.0, -600.0, 0.0],
+                         "a single near as before")
+        for bad in ([kite], [kite] * 9, [kite, {**heron, "z_min": 600}]):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                task_with(probe(measure={"probe": "actors", "select": {"class": "TBUnit", "near": bad},
+                                         "field": "count"}))
+
     def test_a_teleport_holds_and_a_play_waits_in_real_time(self):
         play = {"name": "tour", "seconds": 60, "inputs": [
             {"t": 1, "teleport": [0, 0, 100], "hold": 5}, {"t": 2, "teleport_to": {"tag": "Pad"}, "hold": 3},
