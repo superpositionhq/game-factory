@@ -224,3 +224,27 @@ class Verdict(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FragileLines(unittest.TestCase):
+    """A line part of the way from the start to the reference is fair with no number in the instruction, unless the two
+    sides are so close that a correct build lands on either side of it by noise."""
+
+    def sides(self, start_value, ref_value, expect):
+        task = task_with(probe(expect=expect))
+        ref = {**record(checked("hero_on_ground", "probe", True)),
+               "probes": {"hero_on_ground": {"value": ref_value, "threshold": None, "start": start_value,
+                                             "fix": ref_value}}}
+        start = record(checked("hero_on_ground", "probe", False))
+        return verdict.verdict(task, ref, start)
+
+    def test_a_clear_gap_is_fair_and_a_gap_inside_the_noise_is_refused(self):
+        self.assertEqual(self.sides(5.0, 10.0, {"op": ">=", "calibrate": 0.5}), (True, [], []))
+        self.assertEqual(self.sides(0.0, 1.0, {"op": ">=", "start_plus": 1})[0], True)
+        valid, why, _ = self.sides(147.985, 148.008, {"op": ">=", "calibrate": 0.5})
+        self.assertFalse(valid)
+        self.assertEqual(len(why), 1)
+        self.assertTrue(why[0].startswith("fragile line in hero_on_ground: the start measures 147.985"), why[0])
+
+    def test_a_literal_line_is_never_a_fragile_one(self):
+        self.assertEqual(self.sides(147.985, 148.008, {"op": ">=", "value": 148})[0], True)

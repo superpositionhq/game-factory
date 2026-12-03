@@ -227,6 +227,34 @@ strong coding model does not finish in one run. A task such a model would solve 
 it more depth (a longer stretch of the thread, more of the contract, more cases of each rule, the systems around the
 change), never easier checks. Judge this in the session as section 6 says.
 
+**Every check is fair to a correct solution.** The agent reads only the instruction, so every solution that does
+what it says, in any reasonable way, must pass every check. Each task's checks are read for five faults, and a check
+with one sends the task back:
+
+1. **Threshold**: a fixed number (a height, a count, a time, a size) the check needs that the instruction does not
+   state, or one stricter than the instruction's own words ("a few", "most of a minute"). A number the instruction
+   states is fair at that number.
+2. **Script**: a play that assumes how the solution behaves where the instruction says nothing: a fixed count of key
+   presses or Tabs through a menu, the order of buttons, widget names the instruction does not give, a key pressed
+   again on the assumption that a screen closed or opened by itself, a wait or play shorter than the instruction's own
+   timing allows.
+3. **Format**: an exact text, pattern, name or place the instruction does not require: a pattern that refuses a valid
+   wording (digits only against "9.8s"), a phrase the instruction does not quote, an asset or file name prefix, a
+   screen area or a size it does not give.
+4. **Proxy**: a reading that stands in for what the player sees or hears, which a correct solution can change without
+   it: a count of mesh parts for "more detailed", 2D UI lines for something drawn in the world, a property of one named
+   component, a log line or a flag for a visible result.
+5. **View**: the play's camera, the HUD or the light hides or darkens the thing a judge or probe must see.
+
+A line set part of the way from the start to the reference (`calibrate`, `start_times`, `start_plus`), often halfway,
+is fair with no number in the instruction: it checks that the change is clearly there as a person would see it
+("clearly brighter", "more detailed"), and the instruction need not give a number for it. It is unfair only when the
+reference fails it, or the start and the reference measure almost the same (under 0.1% apart), so the line sits inside
+the engine's own noise: the task check refuses such a line (`fragile line`). A house rule every game keeps, which the
+task's rubric marks `Implicit` (no controls manual left on screen all the time, for one), is fair although the
+instruction never states it; its play and its view must still be fair. When a check could fail a correct solution,
+change the check or add the sentence to the instruction before the task ships.
+
 **What makes a task hard: five rules (owner, 2026-11-26).** A capable solver completes the stated main path and misses
 what it must think of itself, so a task is hard through independent asks and unstated consequences, not through many
 checks of one mechanism. Every task meets all five:
