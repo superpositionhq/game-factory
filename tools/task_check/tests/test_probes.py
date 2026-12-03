@@ -1073,6 +1073,12 @@ class OutcomeReadings(unittest.TestCase):
         self.assertEqual(self.shown("text", [outside], match="ADA 1200", of="any"), 0, "outside the rect: not joined")
         whole = [label("ADA 1200", 0.04, 0.05), label("ADA", 0.04, 0.09), label("1200", 0.12, 0.09)]
         self.assertEqual(self.shown("text", [whole], match="1200"), 2, "an element alone matched: as before")
+        straddling = [label("ADA", 0.04, 0.05), label("1200", 0.27, 0.05)]  # its right edge past x 0.3
+        self.assertEqual(self.shown("text", [straddling], match="ADA 1200", of="any"), 0, "only wholly inside")
+        hidden = [label("ADA", 0.04, 0.05), {**label("1200", 0.12, 0.05), "w": 0.0, "h": 0.0}]
+        self.assertEqual(self.shown("text", [hidden], match="ADA 1200", of="any"), 0, "a sizeless label: not joined")
+        (query,) = probes.needs(m(probe="ui", select={"kind": "text", "rect": READOUT}, field="text", match="x"))
+        self.assertEqual(sorted(query["fields"]), ["h", "text", "w", "x", "y"], "the query asks where each label is")
 
     def test_ui_number_tells_which_way_it_moved(self):
         scores = [number_rows(f"SCORE {v}") for v in (0, 0, 10, 25, 25, 0, 5)] + [None]
