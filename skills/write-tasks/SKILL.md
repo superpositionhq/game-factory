@@ -1148,6 +1148,28 @@ Wording: neutral and technical, for the game's people and creatures as for the r
 hits and reactions. Never use gore, injury or body-horror words ("crumpled body", "cut neck"); a cloud content
 filter rejects such briefs and rubrics.
 
+
+### The buyer's rubric (optional)
+
+A task may carry `rubric`: the buyer's scoring items, kept with the checks in the grader's half (`grader.json`), never
+in what the agent reads. Each item has `id` (R01, R02, ... in order), `description`, `dimension` (one of 完整性, 可玩性,
+需求对齐, 美观度与表现质量, 游戏设计与体验, 工程与运行质量), `criterion_type` (Objective or Subjective),
+`criterion_necessity` (Explicit or Implicit), `type` (binary or gradient), `weight` (10, 7, 3, -3, -7 or -10), `levels`
+(a gradient item only: exactly "1", "0.75", "0.5", "0.25", "0", each saying what it looks like) and `checks` (the task's
+checks that give it its level). The validator holds it to these rules:
+
+- At least two items of weight 10 and at least one penalty item; the penalties' weight under half the positive weight.
+- Every check of the task is named by exactly one item. A penalty item's checks pass when its error did not happen.
+- A gradient Objective item names at least 4 checks, so each level can happen; with 2 or 3, each level it cannot reach
+  has a text starting "Not used". Level texts are distinct.
+- A Subjective item is a gradient one naming one `judge` check, which is asked for the item's level; a judge check
+  belongs to a Subjective item only. Keep judged items to a fifth of the positive weight (a warning past it).
+
+The task's score is then max(0, (positive weights x levels + penalty weights x hits) / positive weights): a positive
+item's level is 1 only when all its checks pass (binary) or the quarter of its checks passed (gradient). The task
+check prints each side's rubric score. Reason: the buyer scores a task by its rubric, so the rubric must say exactly
+what the checks grade, each check once.
+
 ## 7. What must never reach the agent
 
 The agent sees only the brief and the game at `seed.commit` (a commit of main, so without the tasks branch) as a fresh

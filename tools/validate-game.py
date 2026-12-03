@@ -41,6 +41,7 @@ class Report:
 
 # ---- a small JSON Schema subset validator (type, required, properties, additionalProperties: false, minProperties,
 # ---- enum, const, pattern, minLength, minimum, items, minItems, $ref "#/$defs/...") --------------------------------
+import task_rubric  # noqa: E402
 from writer_checks import _is, check_schema, check_errors, score_errors, task_checks
 
 
@@ -1013,7 +1014,7 @@ def check_mobile(rep, repo, files):
 
 
 TASK_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{1,62}$')
-GRADER_KEYS = ('milestones',)          # the grader's half of a task, with seed.reference
+GRADER_KEYS = ('milestones', 'rubric')  # the grader's half of a task, with seed.reference
 
 
 # A task play's command-line flags (docs/task-probes.md, section 1.1): never the checker's own.
@@ -2017,6 +2018,10 @@ def check_task(rep, a, label, t, game, has_commit):
         rep.error(a, f'{label}: {e}')
     for e in task_semantic_errors(t)[:5]:
         rep.error(a, f'{label}: {e}')
+    for e in task_rubric.errors(t)[:5]:  # the buyer's rubric, as the Lab's game grader 1.44.0 holds it
+        rep.error(a, f'{label}: {e}')
+    for w in task_rubric.warnings(t):
+        rep.warn(a, f'{label}: {w}')
     gated = [c for m in t.get('milestones') or [] if isinstance(m, dict) for c in m.get('checks') or []
              if isinstance(c, dict) and c.get('kind') == 'probe' and c.get('required', True) and not is_seen(c)]
     judged = required_quality_judges(t)
