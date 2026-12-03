@@ -615,6 +615,8 @@ result's line (`measured ..., threshold ... (start ..., fix ...)`) and the two p
 
 - the play's inputs landed on both sides (`inputs_missed` is empty: a click found its button, a stage its actor, a
   key its moment), and the play reached the state the check is about;
+- an input that does not land fails only the first check of its play, and the play's later checks are skipped: put
+  the check that proves the play reached its state first, so a miss is reported where it happened;
 - the probe matched something on both sides (rows in the sample, not "nothing it selects was measured" excused as the
   start's bug), and the event falls inside the `window` on both, with room to spare;
 - the value at the start is wrong for the reported reason, not because the play never got there;

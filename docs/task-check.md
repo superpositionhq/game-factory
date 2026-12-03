@@ -434,7 +434,10 @@ a wait until the screen is there, a stage on something both sides have. A click 
 something drawn over its button: close it in the play first, as a player would. A `shot_when` miss ("its event never
 happened") is a shot whose event didn't come within its `within` or by the play's end: lengthen the play, or read the
 event from what the reference really shows. **`the play's input did not land: ...`** on
-the start alone is the start failing the check (often the task's own bug: the button isn't there yet).
+the start alone is the start failing the check (often the task's own bug: the button isn't there yet). One input that
+didn't land fails one check only: the first check of its play; the play's later checks read `skipped: task play
+P's input did not land, failed at its gate check X` and count neither for nor against (the Lab's grader does the
+same).
 
 **`task error in X: in the reference's play P, its selector {...} matched nothing in N samples: the check reads nothing
 even on the task's own fix`** (or `nothing its selector matched had a value for F`; or, for a count, `the task's own

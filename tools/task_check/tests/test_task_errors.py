@@ -66,6 +66,20 @@ class Landing(unittest.TestCase):
         self.assertIn("the play's input did not land: click Open at 1 s", row["detail"])
         self.assertEqual(verdict.verdict(task, ref, own)[:2], (True, []))
 
+    def test_a_miss_fails_the_plays_first_check_and_skips_its_others(self):
+        """The gate rule (the Lab's game grader 1.42.0): one input that didn't land is one failed check, its play's
+        later checks skipped and out of the no-op's score."""
+        z = {"probe": "pawn", "field": "z", "agg": "max"}
+        task = task_with(probe("opened", play=PLAY, measure=z, expect={"op": ">=", "value": 100}),
+                         probe("opened_again", play=PLAY, measure=z, expect={"op": ">=", "value": 100}))
+        ref, own = graded(task, missing(150, MISS), missing(120))
+        first, second = own["checks"]
+        self.assertIn("the play's input did not land: click Open at 1 s", first["detail"])
+        self.assertFalse(second["passed"])
+        self.assertEqual(second["detail"], verdict.gate_skipped(PLAY["name"], "opened"))
+        self.assertTrue(all(r["passed"] for r in ref["checks"]))
+        self.assertEqual(verdict.noop_score(task, own), (0.0, []))
+
     def test_every_input_landed(self):
         task = self.task()
         ref, own = graded(task, missing(0), missing(120))

@@ -116,11 +116,19 @@ def describe(check, value, limit, start, fix, why=None):
     return detail + (f": {why}" if why else "")
 
 
+def gate_skipped(play, gate):
+    """A row's detail when the gate rule skips it (check.Grade.gate_miss; the Lab's game grader 1.42.0)."""
+    return f"skipped: task play {play}'s input did not land, failed at its gate check {gate}; no other check of the " \
+           "play is graded"
+
+
 def noop_score(task, start):
     """(score, names): what doing nothing earns, the weighted share of the deterministic checks the start passes, and
     the passed checks that carry weight. Judges and the retired trace probes aren't measured here (`detail` "not asked")."""
+    skipped = {c["name"] for c in start["checks"] if str(c["detail"]).startswith("skipped: task play ")}  # gate rule
     weights = {c["name"]: c["weight"] for _, c in tasks.checks(task)
-               if c["kind"] not in JUDGES and not (c["kind"] == "probe" and c["measure"]["probe"] == "trace")}
+               if c["kind"] not in JUDGES and not (c["kind"] == "probe" and c["measure"]["probe"] == "trace")
+               and c["name"] not in skipped}
     total = sum(weights.values())
     names = [c["name"] for c in start["checks"]
              if c["name"] in weights and c["passed"] and weights[c["name"]] > 0
