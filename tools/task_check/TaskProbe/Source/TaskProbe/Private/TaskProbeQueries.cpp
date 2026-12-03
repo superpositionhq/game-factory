@@ -2337,6 +2337,16 @@ static TSharedPtr<SWidget> FindSlateButtonIn(const FString& Want, bool bEnabled,
 				Label = FString::Printf(TEXT("text \"%s\""), *T);
 			}
 		}
+		// a caption of several lines (a button that shows its cost under its word, "Advance\n120 food") is named by its
+		// first line, as a player reads it (the Lab's game grader 1.43.0); a whole caption that matches comes first
+		for (const FString& T : Texts)
+		{
+			int32 Break = INDEX_NONE;
+			if (Label.IsEmpty() && T.FindChar(TEXT('\n'), Break) && LabelKey(T.Left(Break)) == Key)
+			{
+				Label = FString::Printf(TEXT("text \"%s\" (its first line)"), *T.Left(Break).TrimEnd());
+			}
+		}
 		if (Label.IsEmpty() && Texts.Num() > 1 && LabelKey(FString::Join(Texts, TEXT(" "))) == Key)
 		{
 			Label = FString::Printf(TEXT("text \"%s\""), *FString::Join(Texts, TEXT(" ")));
