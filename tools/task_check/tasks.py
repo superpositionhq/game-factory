@@ -170,7 +170,11 @@ def measure(m):
             out.setdefault("of", "count")
             out.setdefault("match", None)
             out.setdefault("join", None)
+            out.setdefault("count_of", None)
+            out.setdefault("tolerance", None)
             out["select"] = select(out.get("select") or {})
+            if out["count_of"] is not None:
+                out["count_of"] = [select(s) for s in out["count_of"]]
         if kind == "ground":
             out["xy"] = _floats(out["xy"]) if out.get("xy") is not None else None
             out["box"] = _floats(out["box"]) if out.get("box") is not None else None
