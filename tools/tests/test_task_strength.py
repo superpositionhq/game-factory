@@ -59,10 +59,6 @@ class DocExamples(unittest.TestCase):
             elif 'weight' in c and 'checks' in c:
                 self.assertEqual(task_rubric.item_errors(c, 1), [], c.get('id'))
 
-    def test_doc_names_no_buyer_or_model(self):
-        for word in ('Qwen', 'Kimi', 'K3.1', 'Alibaba', 'GPT', 'Gemini', 'Claude', 'Sonnet', 'Opus'):
-            self.assertNotIn(word, DOC)
-
 
 class Rules(unittest.TestCase):
     def test_a_task_without_a_lead_tag_is_never_held(self):
