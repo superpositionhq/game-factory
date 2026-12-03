@@ -79,6 +79,7 @@ def own_play(play, project):
 
 JUDGES = ("judge", "code_judge", "actions_judge", "audio_judge")   # actions_judge: retired, still skipped in older tasks
 NOT_JUDGED = "not asked: judges never decide a task check"
+MISSED = "the play's input did not land"  # landing's words for a miss that is the graded game's (gate_miss)
 # a weighted package check on the start (local only): the checker never packages, and a start that builds is taken to
 # package as the cloud's no-op of it does, so the no-op is held to earn nothing from it (verdict.noop_score)
 NOT_PACKAGED = "taken to pass: the checker doesn't package, and a start that builds is taken to package (local only)"
@@ -582,7 +583,7 @@ class Grade:
         broken = self.reference_unlanded(play)
         if broken:
             return broken, None
-        return None, f"the play's input did not land: {probes.missed_text(rows)}"
+        return None, f"{MISSED}: {probes.missed_text(rows)}"
 
     def reference_unlanded(self, play):
         """Why task play `play` can't be driven even on the task's own fix (its reference play, which finished its run,
@@ -640,6 +641,25 @@ class Grade:
                 return False, f"task play {play['name']}: {said}"
         return True, NOT_JUDGED
 
+    def gate_miss(self, check):
+        """(play name, why) of the first of `check`'s task plays (a probe's play, a judge's plays) whose graded side
+        missed an input, the graded game's (landing: the reference's play landed it), else None. The gate rule, as the
+        Lab's game grader 1.42.0 has it (its plays.gate_miss): the first check of such a play fails for the miss, and
+        every later check of the play is skipped, left out of the score (verdict.noop_score), never a fail of its
+        own."""
+        named = [check.get("play")] if check["kind"] == "probe" else \
+            judges.judge(check)["plays"] if check["kind"] == "judge" and self.mode != "start" else []
+        for play in named:
+            if not isinstance(play, dict):
+                continue
+            try:
+                landed = self.landing(play)
+            except (OSError, RuntimeError, ValueError):
+                return None
+            if landed and landed[0] is None and landed[1].startswith(MISSED):
+                return play["name"], landed[1]
+        return None
+
     def check(self, check):
         kind = check["kind"]
         if kind == "judge":
@@ -692,16 +712,21 @@ class Grade:
     def run(self):
         """{"checks": [{name, kind, passed, required, detail, group}], "probes": {name: {value, threshold, start,
         fix}}}."""
-        rows, passed = [], {}
+        rows, passed, gates = [], {}, {}
         for group, check in tasks.checks(self.task):
             missing = [n for n in check["needs"] if not passed.get(n)]
             if missing:
                 ok, detail = False, f"not run: needs {missing[0]}"
+            elif (miss := self.gate_miss(check)) and miss[0] in gates:
+                ok, detail = False, verdict.gate_skipped(miss[0], gates[miss[0]])
             else:
                 try:
                     ok, detail = self.check(check)
                 except (OSError, RuntimeError, ValueError) as exc:
                     ok, detail = False, f"the checker failed ({type(exc).__name__}: {str(exc)[:200]})"
+                if miss and check["name"] not in self.task_errors:  # the play's gate (Lab game grader 1.42.0)
+                    gates[miss[0]] = check["name"]
+                    ok, detail = False, detail if not ok else f"task play {miss[0]}: {miss[1]}"
             passed[check["name"]] = bool(ok)
             rows.append({"name": check["name"], "kind": check["kind"], "passed": bool(ok),
                          "required": check["required"], "weight": check["weight"], "detail": str(detail)[:700],
