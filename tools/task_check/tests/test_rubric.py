@@ -70,6 +70,16 @@ class Rubric(unittest.TestCase):
         nothing = [{"name": r["name"], "passed": False, "detail": "x"} for r in rows]
         self.assertEqual(task_rubric.score(GOOD, nothing)[0], 0.0, "never below 0")
 
+    def test_a_side_that_changes_no_feature_check_scores_0(self):
+        groups = {"a": "done", "b": "done", "c": "still_works", "d": "still_works", "e": "still_works",
+                  "f": "still_works", "looks": "done", "no_manual": "done"}
+        start = [{"name": n, "group": g, "kind": "probe", "passed": n not in ("a", "b"), "detail": "measured"}
+                 for n, g in groups.items() if n != "looks"]
+        self.assertEqual(task_rubric.progress(GOOD, start), (False, ["a", "b"], []))
+        self.assertEqual(task_rubric.score(GOOD, start)[0], 0.0, "its regression item alone would give 7 of 30")
+        part = [dict(r, passed=r["passed"] or r["name"] == "a") for r in start]
+        self.assertGreater(task_rubric.score(GOOD, part)[0], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

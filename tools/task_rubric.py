@@ -13,7 +13,7 @@ of the share f that failed. A Subjective item names one judge check, which the L
 levels three times, the median its level.
 
 errors(task) and warnings(task) are what validate-game says of a task's rubric; score(...) is what a task check reports
-of a side."""
+of a side; a side whose feature checks all fail (progress) scores 0."""
 
 import math
 
@@ -150,6 +150,21 @@ def warnings(t):
     return []
 
 
+NO_OUTCOME = ("builds", "boots", "still_works", "quality")  # milestones that hold no outcome
+NOT_FEATURE = ("build", "boot", "log_absent", "package", "file_exists")  # check kinds no feature is shown by
+
+
+def progress(found, rows):
+    """The progress gate (Li's rule): (passed, the checks compared, those that passed). A side scores 0 unless one of
+    its feature or fix checks passed: of an outcome milestone, of a kind that shows a feature, named by no penalty
+    item. The start fails each by the task's rules, so the start's check scores 0 and the reference's passes."""
+    penalty = {n for i in found if i["weight"] < 0 for n in i["checks"]}
+    compared = [r["name"] for r in rows if r.get("group") not in NO_OUTCOME and r.get("kind") not in NOT_FEATURE
+                and r["name"] not in penalty and not str(r.get("detail", "")).startswith("not asked")]
+    flipped = [r["name"] for r in rows if r["name"] in compared and r["passed"]]
+    return bool(flipped), compared, flipped
+
+
 def score(found, rows, judged=None):
     """(score, item levels) of a rubric over a side's check rows ([{name, passed, detail}]), the Lab's sum: a check
     "not run" is unmet for a positive item and no hit for a penalty; one not asked (a judge, here) or unknown is left
@@ -180,4 +195,5 @@ def score(found, rows, judged=None):
                 level = (1.0 if failed else 0.0) if i["type"] == "binary" else math.floor(4 * failed + 1e-9) / 4
         levels[i["id"]] = level
         earned += i["weight"] * level
-    return (round(max(0.0, earned / total), 3) if total else 0.0), levels
+    moved = progress(found, rows)[0]
+    return (round(max(0.0, earned / total), 3) if total and moved else 0.0), levels
