@@ -675,6 +675,9 @@ class Sessions(unittest.TestCase):
                             (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "C:\\qa"}\n', 'line 2 a bad escape'),
                             (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut', 'line 2 a cut row'),
                             (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "\xff"}\n', 'line 2 not UTF-8'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut\r\n' + a, 'line 2 a cut row'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut' + a, 'line 2 a cut row'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", oops}\n' + a, 'line 2 not JSON'),
                             (b'{"session_id": "session_01", "event": "PostToolUse"}\n', 'line 2 no time'),
                             (row(session_id='session_02'), 'session session_02: 1 tool call(s)'),
                             (row(time='2026-11-11T11:00:01Z'), 'session session_01: tool calls'),
@@ -720,6 +723,9 @@ class ThirdParty(unittest.TestCase):
         self.assertTrue(any('name Kenney' in e for e in errs), errs)
         errs = self.errors_of(['Plugins/Dialogue/LICENSE.txt'], 'Rock Pack.')
         self.assertTrue(any('(licence files) no asset' in e for e in errs), errs)
+        errs = self.errors_of(['Content/Fab/Rivers/SM_Boat.uasset'], 'Rock Pack.')
+        self.assertIn('UEProject/Content/Fab/Rivers/ (1 files): a pack no asset of assets.manifest.json covers', errs)
+        self.assertEqual(self.errors_of(['Content/Store/Rocks/SM_Rock.uasset'], 'Rock Pack.'), [], 'a listed folder is no pack to ask about')
 
     def test_the_packagers_check_of_a_dataset(self):
         """`validate-game.py --dataset <folder> --creation-only`, which package-dataset.ps1 runs before zipping: the

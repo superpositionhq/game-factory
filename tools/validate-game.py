@@ -419,6 +419,23 @@ def _session_time(value):
     return (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
 
 
+# A row that stops short: a new row begins inside it (one row's first key after its start; a key inside a string has
+# its quotes escaped, so it cannot match there)
+NEXT_ROW = re.compile(rb'\{"(?:schema|time|session_id)"\s*:')
+
+
+def _unreadable(raw, error):
+    """Why a row (its bytes, without its line end) is not JSON: a bad escape, a cut row (a string left open, the row
+    ending before its value does, or another row glued on), or not JSON."""
+    text = str(error)
+    if 'escape' in text.lower():
+        return 'a bad escape'
+    pos, doc = getattr(error, 'pos', None), getattr(error, 'doc', '')
+    if 'Unterminated' in text or (pos is not None and pos >= len(doc.rstrip())) or NEXT_ROW.search(raw, 1):
+        return 'a cut row'
+    return 'not JSON'
+
+
 def read_session_file(f):
     """A session file's rows, from a binary file object, read strictly: ({session_id: [first, last, rows]},
     [(line, why) of each row that is not a JSON object in UTF-8], [(line, why) of each row without a session_id and a
@@ -434,6 +451,7 @@ def read_session_file(f):
             while raw and not raw.endswith(b'\n'):
                 raw = f.readline(SESSION_MAX_ROW_BYTES + 1)
             continue
+        raw = raw.rstrip(b'\r\n')
         if not raw.strip():
             continue
         if b'\x00' in raw:
@@ -445,9 +463,7 @@ def read_session_file(f):
             bad.append((line, 'not UTF-8'))
             continue
         except ValueError as e:
-            text = str(e)
-            bad.append((line, 'a bad escape' if 'escape' in text.lower() else
-                        'a cut row' if 'Unterminated' in text or 'Expecting' in text else 'not JSON'))
+            bad.append((line, _unreadable(raw, e)))
             continue
         if not isinstance(r, dict):
             bad.append((line, 'not a JSON object'))
@@ -599,6 +615,10 @@ def open_session_bytes(v):
     return opened
 
 
+# The folders under Content/ that hold store packs, one pack a folder in each
+PACK_FOLDERS = ('fab', 'thirdparty', 'third_party', 'third-party', 'marketplace')
+
+
 def check_third_party(rep, area, v, data):
     """Full variant: the game's third-party content (the same rules as the Lab's): every third-party asset of
     assets.manifest.json named in UEProject/Docs/ThirdPartyNotices.md, every vendor a content file's path names credited
@@ -608,8 +628,13 @@ def check_third_party(rep, area, v, data):
     content = [p for p in files if p.split('/')[0] in ('Content', 'Plugins', 'RawAssets')]
     own = ('.cpp', '.h', '.cs', '.ini', '.uplugin', '.uproject', '.json', '.py')
     packs = {}
+    for p in content:   # a store pack's folder: Content/Fab/<pack>/, Content/ThirdParty/<pack>/ and the like
+        parts = p.split('/')
+        if parts[0] == 'Content' and len(parts) > 3 and parts[1].lower() in PACK_FOLDERS:
+            packs[f'Content/{parts[1]}/{parts[2]}/'] = packs.get(f'Content/{parts[1]}/{parts[2]}/', 0) + 1
     listed = [str(f) for a in assets if isinstance(a, dict) for f in (a.get('files') or [])]
-    packs = {k: n for k, n in packs.items() if not asset_covers(k, listed)}
+    # a pack is covered by an asset that lists it, a folder holding it or a file inside it
+    packs = {k: n for k, n in packs.items() if not asset_covers(k, listed) and not any(f.startswith(k) for f in listed)}
     raw = [p for p in content if not p.lower().endswith(own)]
     notes = 'UEProject/Docs/ThirdPartyNotices.md'
     notices = None
