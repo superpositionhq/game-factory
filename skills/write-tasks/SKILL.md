@@ -1190,6 +1190,7 @@ half (`milestones`: probes, rubrics, questions, `log_absent` patterns; and `seed
 | a HUD drawn on the canvas rather than with widgets read as absent to `widgets` | `ui`: what the UI shows on screen, whatever draws it (text with `match`, counts by `kind` and `rect`) |
 | a lamp lit by a custom node or a texture in a shared material read lit from the start, so it could not turn on | `lit` and `glow` as they are: a mesh whose material graph can't be evaluated whole is read as rendered |
 | a readout drawn with canvas lines read as absent to `ui` | `ui` `line` elements (count or place in a `rect`, relative to the start), or `text` where the digits are drawn seven-segment style |
+| a name and its number drawn as two labels side by side ("GUN" and "260") never matched one pattern | `ui` `text` with `"join": "line"`: each line of labels is matched as one text, left to right; a `rect` around the panel |
 | a readout drawn with slanted lines or stroked letters read no text | `ui` `text` with `match` on a `select` of `"kind": "text"` with a `rect` around the readout (read from the frame as drawn); else its `line` elements in the `rect` |
 | a task needs a readout to keep updating, and it may be drawn as text or as lines | `ui` `signature` with `"agg": "changes"` on a `select` with a `rect` around the readout (calibrated or relative to the start) |
 | a HUD widget that paints its own text or shapes read as absent to `ui` | `ui` as it is: what a widget paints itself is read from the window's draw elements |

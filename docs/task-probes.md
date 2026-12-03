@@ -828,6 +828,11 @@ a widget's own state (a progress bar's percent, a brush).
   rectangle in viewport fractions 0-1); `signature` (whether what the select shows updates, below); `number` and
   `clock` (the number or time it shows, below). `of` combines the elements, as for widgets: `"field": "text", "match": ...,
   "of": "any"` is 1 when some element shows matching text, `"of": "count"` how many do.
+- Words drawn as separate labels side by side (a name and its number, `GUN` and `260`): `"join": "line"` (Lab game
+  grader 1.44.0, with `"field": "text"`) matches each line of the text elements the select picks instead of each
+  element: top to bottom, each line's elements left to right joined with one space, so `"match": "^GUN 260$"` passes
+  on the two labels. `of` combines the lines; put a `rect` on the `select` around the panel so a line takes only its
+  labels.
 - Whether a readout updates, however it is drawn: `"field": "signature"` is one value a sample for everything the
   `select` picks: each element's `kind`, `text` and rectangle (`x`, `y`, `w`, `h` rounded to 0.002 of the viewport),
   taken as a set, and how many matched. It is 0 when the select picks nothing, otherwise a number that means nothing

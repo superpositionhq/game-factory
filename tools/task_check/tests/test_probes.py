@@ -1044,6 +1044,19 @@ class OutcomeReadings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly when its field is text"):
             task_with(probe(measure={"probe": "ui", "select": {"rect": READOUT}, "field": "number", "match": "x"}))
 
+    def test_ui_text_joined_by_line_matches_labels_drawn_side_by_side(self):
+        """Lab game grader 1.44.0: `join` `line` matches each line of the text elements, left to right with one
+        space, so a name and a number drawn as two labels read as one text."""
+        panel = [{"text": t, "x": x, "y": y, "w": 0.06, "h": h, "kind": "text"} for t, x, y, h in (
+            ("260", 0.12, 0.051, 0.025), ("GUN", 0.04, 0.05, 0.03), ("ENGINE", 0.04, 0.09, 0.03),
+            ("1000", 0.12, 0.09, 0.03))]
+        self.assertEqual(self.shown("text", [panel], match="^GUN 260$", of="any"), 0, "per element, as before")
+        self.assertEqual(self.shown("text", [panel], match="^GUN 260$", of="any", join="line"), 1)
+        self.assertEqual(self.shown("text", [panel], match="^(GUN 260|ENGINE 1000)$", join="line"), 2)
+        self.assertEqual(probes.ui_lines(panel), ["GUN 260", "ENGINE 1000"])
+        with self.assertRaisesRegex(ValueError, "joins text elements"):
+            task_with(probe(measure={"probe": "ui", "field": "number", "join": "line"}))
+
     def test_ui_number_tells_which_way_it_moved(self):
         scores = [number_rows(f"SCORE {v}") for v in (0, 0, 10, 25, 25, 0, 5)] + [None]
         self.assertEqual(self.shown("number", scores, agg="rises"), 3)

@@ -328,6 +328,29 @@ def ui_text(rows):
     return " ".join(r["text"] for r in texts)
 
 
+def ui_lines(rows):
+    """The text a ui select's text elements show in one sample, line by line (a ui measure's `join` `line`): top to
+    bottom, an element on a line when its centre is within UI_LINE of the viewport's height, or half its own or the
+    line's first element's height if more, of that first element's; each line's elements left to right, joined with one
+    space. [] when none shows text."""
+    def at(r, key):
+        v = r.get(key)
+        return float(v) if _count(v) else 0.0
+
+    texts = [r for r in rows if r.get("kind") == "text" and isinstance(r.get("text"), str)]
+    texts.sort(key=lambda r: (at(r, "y") + at(r, "h") / 2, at(r, "x")))
+    lines = []
+    for r in texts:
+        centre = at(r, "y") + at(r, "h") / 2
+        if lines:
+            first = lines[-1][0]
+            if centre - (at(first, "y") + at(first, "h") / 2) <= max(UI_LINE, at(r, "h") / 2, at(first, "h") / 2):
+                lines[-1].append(r)
+                continue
+        lines.append([r])
+    return [" ".join(r["text"] for r in sorted(line, key=lambda r: at(r, "x"))) for line in lines]
+
+
 def ui_number(text):
     """The first number in `text`: digits with a decimal point and comma thousands (1,234 is 1234), negative when a
     minus sign stands before it after no letter or digit (a dash between two numbers is not a sign); None if none."""
@@ -637,6 +660,9 @@ def series(measure, probe):
                 continue
             if field in ("number", "clock"):
                 out.append((s["t"], (ui_number if field == "number" else ui_clock)(ui_text(rows))))
+                continue
+            if measure.get("join") == "line":  # (Lab game grader 1.44.0) each line's text, not each element's
+                out.append((s["t"], combine([number(text, measure["match"]) for text in ui_lines(rows)], measure["of"])))
                 continue
             if measure.get("lead") is not None:  # (Lab game grader 1.34.0) the lead's most over the others' most
                 out.append((s["t"], lead_of(s, rows, field, measure)))

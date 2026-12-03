@@ -1459,6 +1459,8 @@ def measure_shape_errors(n, measure):
             errs.append(f'check {n}: a ui measure takes `match` exactly when its field is text')
         if measure.get('field') == 'signature' and measure.get('agg') not in UI_SIGNATURE_AGGS:
             errs.append(f'check {n}: a ui signature is read with `agg` changes, any, all or count')
+        if measure.get('join') is not None and measure.get('field') != 'text':
+            errs.append(f"check {n}: a ui measure's `join` joins text elements: its field is text")
         for pattern in (measure.get('match'), sel.get('text')):
             try:
                 re.compile(pattern) if isinstance(pattern, str) else None

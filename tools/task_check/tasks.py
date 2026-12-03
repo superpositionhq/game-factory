@@ -169,6 +169,7 @@ def measure(m):
         if kind == "ui":
             out.setdefault("of", "count")
             out.setdefault("match", None)
+            out.setdefault("join", None)
             out["select"] = select(out.get("select") or {})
         if kind == "ground":
             out["xy"] = _floats(out["xy"]) if out.get("xy") is not None else None
