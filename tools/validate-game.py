@@ -437,7 +437,7 @@ def _unreadable(raw, error):
 
 
 def read_session_file(f):
-    """A session file's rows, from a binary file object, read strictly: ({session_id: [first, last, rows]},
+    """A session file's rows, from a binary file object, read strictly: ({session_id: [first, last, rows, [times]]},
     [(line, why) of each row that is not a JSON object in UTF-8], [(line, why) of each row without a session_id and a
     time that parses]). The order of the rows is not checked."""
     spans, bad, untimed, line = {}, [], [], 0
@@ -474,7 +474,11 @@ def read_session_file(f):
                             'no time' if r.get('time') is None else f'time {str(r.get("time"))[:40]!r}'))
             continue
         s = spans.get(sid)
-        spans[sid] = [t, t, 1] if s is None else [min(s[0], t), max(s[1], t), s[2] + 1]
+        if s is None:
+            spans[sid] = [t, t, 1, [t]]
+        else:
+            s[0], s[1], s[2] = min(s[0], t), max(s[1], t), s[2] + 1
+            s[3].append(t)
     return spans, bad, untimed
 
 
@@ -482,10 +486,45 @@ def _session_when(seconds):
     return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
 
 
-def session_rule_errors(opened):
+def no_tool_call_errors(m, a, commits):
+    """Each session's stretch of work with no tool call (the two files' sessions as read_session_file reads them;
+    `commits`: every commit's time in the game's history, seconds since the epoch): a stretch of a session longer than
+    SESSION_TOLERANCE_SECONDS with no tool call of it (between two of its tool calls, from its last tool call to its
+    last prompt or reply, or from its first prompt or reply to its first tool call) in which a commit was made between
+    two of the session's prompts or replies with no tool call of any session between them. A tool call's row is
+    written when it ends, after its commits, and a turn's Stop row before the commit of what it left, so a commit next
+    to a tool call row (of this session or another working beside it) is that call's work; a stretch with no commit is
+    idle time. Neither is an error."""
+    import bisect
+    commits = sorted(commits)
+    calls = sorted(t for s in a.values() for t in s[3])
+    errors = []
+    for sid in sorted(set(m) & set(a)):
+        said, called = sorted(m[sid][3]), sorted(a[sid][3])
+        stretches = ([(said[0], called[0])] if said[0] < called[0] else []) + list(zip(called, called[1:])) \
+            + ([(called[-1], said[-1])] if said[-1] > called[-1] else [])
+        for start, end in stretches:
+            if end - start <= SESSION_TOLERANCE_SECONDS:
+                continue
+            made = 0
+            for c in commits[bisect.bisect_left(commits, start):bisect.bisect_right(commits, end)]:
+                before, after = bisect.bisect_left(said, c) - 1, bisect.bisect_right(said, c)
+                if before >= 0 and after < len(said) and \
+                        bisect.bisect_left(calls, said[before]) == bisect.bisect_right(calls, said[after]):
+                    made += 1
+            if made:
+                n = bisect.bisect_right(said, end) - bisect.bisect_left(said, start)
+                errors.append(f'session {sid}: no tool call from {_session_when(start)} to {_session_when(end)} '
+                              f'({(end - start) / 3600:.1f} h) over {n} prompt(s) and repl(ies), with {made} '
+                              'commit(s) made between them: the tool calls of that work are missing')
+    return errors
+
+
+def session_rule_errors(opened, commits=None):
     """The errors of the two session files: `opened(rel)` opens one as a binary file object, or None when it is not
     there (its absence is reported apart). Every row a JSON object with its session_id and a time; the same sessions in
-    both files; each session's tool calls within its messages' span, give or take SESSION_TOLERANCE_SECONDS."""
+    both files; each session's tool calls within its messages' span, give or take SESSION_TOLERANCE_SECONDS; and, with
+    the game's commit times (`commits`), no stretch of work without tool calls (no_tool_call_errors)."""
     errors, read = [], {}
     for rel in SESSION_FILES:
         f = opened(rel)
@@ -516,6 +555,8 @@ def session_rule_errors(opened):
                 errors.append(f'session {sid}: tool calls {_session_when(a[sid][0])} to {_session_when(a[sid][1])}, '
                               f'prompts and replies {_session_when(m[sid][0])} to {_session_when(m[sid][1])}: the '
                               'prompts and replies of more than an hour of tool calls are missing')
+        if commits is not None:
+            errors += no_tool_call_errors(m, a, commits)
     return errors
 
 
@@ -695,12 +736,38 @@ def check_sessions(rep, area, v, m):
             rep.warn(a, f'{name}: {rows} row(s), manifest.json history.sessions says {want}')
         detail = f'{roles.get("user", 0)} prompt(s), {roles.get("assistant", 0)} repl(ies), {roles.get("thinking", 0)} reasoning summar(ies)' if name == 'messages.jsonl' else f'{rows} row(s)'
         rep.note(a, f'{name}: {detail} in {len(sessions)} session(s)')
-    for e in session_rule_errors(open_session_bytes(v)):
+    # check_history's reading of the bundle (None when it could not read it), or, when it did not run, a reading here
+    commits = v.commit_times if hasattr(v, 'commit_times') else bundle_commit_times(v, m)
+    if commits is None:
+        rep.note(a, 'stretches of work without tool calls not checked: the History/ bundle was not read')
+    for e in session_rule_errors(open_session_bytes(v), commits):
         rep.error(a, e)
+
+
+def bundle_commit_times(v, m):
+    """Every commit's time in the History/ bundle manifest.json names (seconds since the epoch), or None when there is
+    no bundle, or it is not read (--quick) or cannot be read (check_history reports that)."""
+    import tempfile
+    rel = ((m or {}).get('history') or {}).get('bundle') if isinstance((m or {}).get('history'), dict) else None
+    if OPTS['quick'] or not isinstance(rel, str) or not v.has(rel):
+        return None
+    with tempfile.TemporaryDirectory(prefix='validate-game-') as tmp:
+        bundle = v.names[rel]
+        if v.zip:
+            bundle = os.path.join(tmp, 'h.bundle')
+            with v.zip.open(v.names[rel]) as src, open(bundle, 'wb') as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+        try:
+            bare = os.path.join(tmp, 'repo.git')
+            git_out('clone', '--quiet', '--bare', '--mirror', bundle, bare)
+            return [int(t) for t in git_out('-C', bare, 'log', '--all', '--format=%ct').decode().split()]
+        except (RuntimeError, ValueError):
+            return None
 
 
 def check_history(rep, area, v, m):
     """v1.2 full variant: History/<game>.bundle + History/lfs/objects (every LFS object of every commit)."""
+    v.commit_times = None   # each commit's time, once the bundle is read below (check_sessions)
     import hashlib, tempfile
     a = f'{area}: History'
     h = m.get('history')
@@ -734,6 +801,7 @@ def check_history(rep, area, v, m):
             bare = os.path.join(tmp, 'repo.git')
             git_out('clone', '--quiet', '--bare', '--mirror', bundle, bare)
             commits = git_out('-C', bare, 'rev-list', '--all').decode().split()
+            v.commit_times = [int(t) for t in git_out('-C', bare, 'log', '--all', '--format=%ct').decode().split()]
             v.commits = set(commits)   # for the tasks' seed commits (layout v1.3)
             if len(commits) != h['commits']:
                 rep.error(a, f'the bundle holds {len(commits)} commits, manifest history says {h["commits"]}')

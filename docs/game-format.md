@@ -164,7 +164,9 @@ other text file; full commit ids are the delivered history's. `session_id` is `s
 files. `manifest.json` `history.sessions` names the files and counts their rows. Both files are required, each with a
 row (2026-12-02), and read strictly: every row is one JSON object in UTF-8 with its `session_id` and a `time` that
 parses (a row with NUL bytes, a bad escape or cut short is an error; the order of the rows is not checked), the same
-sessions are in both files, and each session's tool calls fall within an hour of its first prompt and its last reply.
+sessions are in both files, each session's tool calls fall within an hour of its first prompt and its last reply,
+and no session goes over an hour without a tool call while commits are made between its prompts and replies
+(2026-12-03).
 A game that breaks any of this is rejected.
 
 **The history is rewritten for delivery** (user decision 2026-10-15; the game repos are not changed): authors and

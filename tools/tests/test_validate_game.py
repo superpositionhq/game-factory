@@ -1041,5 +1041,64 @@ class UnpackedSize(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class NoToolCalls(unittest.TestCase):
+    """A session's stretch of over an hour with no tool call of it, in which a commit of the History/ bundle was made
+    between two of its prompts or replies with no tool call of any session between them, is an error (the commit
+    times read from the bundle, as the packager's check reads them)."""
+    T = 1763200000   # the commits' time (2025-11-15 09:46:40 UTC)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='ntc')
+        src = os.path.join(self.tmp, 'src')
+        os.makedirs(src)
+        env = dict(os.environ, GIT_AUTHOR_NAME='dev_01', GIT_AUTHOR_EMAIL='dev_01', GIT_COMMITTER_NAME='dev_01',
+                   GIT_COMMITTER_EMAIL='dev_01')
+        git = lambda *a, **k: subprocess.run(['git', '-C', src, *a], check=True, capture_output=True, **k)
+        git('init', '-q', '-b', 'main')
+        for i, t in enumerate((self.T - 60, self.T + 60)):
+            with open(os.path.join(src, 'README.md'), 'w') as f:
+                f.write(f'{i}\n')
+            git('add', 'README.md')
+            git('commit', '-q', '-m', f'step {i}', env=dict(env, GIT_AUTHOR_DATE=f'@{t} +0000', GIT_COMMITTER_DATE=f'@{t} +0000'))
+        os.makedirs(os.path.join(self.tmp, 'ds', 'History', 'sessions'))
+        git('bundle', 'create', os.path.join(self.tmp, 'ds', 'History', 'game.bundle'), '--all')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def errors_of(self, said, called, more=((), ())):
+        """The errors of one session's prompts and replies at `said` and tool calls at `called` (seconds after the
+        commits' time), and a second session's at `more`."""
+        when = lambda s: vg.datetime.datetime.fromtimestamp(self.T + s, vg.datetime.timezone.utc).isoformat()
+        row = lambda s, sid, **k: json.dumps(dict(time=when(s), session_id=sid, **k)) + '\n'
+        rows = {'messages.jsonl': [row(s, 'session_01', role='assistant', text='Done.') for s in said]
+                + [row(s, 'session_02', role='assistant', text='Done.') for s in more[0]],
+                'actions.jsonl': [row(s, 'session_01', event='PostToolUse') for s in called]
+                + [row(s, 'session_02', event='PostToolUse') for s in more[1]]}
+        for name, lines in rows.items():
+            with open(os.path.join(self.tmp, 'ds', 'History', 'sessions', name), 'w') as f:
+                f.write(''.join(lines))
+        rep = vg.Report()
+        vg.check_sessions(rep, 'dataset', vg.DatasetView(os.path.join(self.tmp, 'ds')),
+                          {'history': {'bundle': 'History/game.bundle'}})
+        return [m for sev, _a, m in rep.items if sev == 'error']
+
+    def test_work_without_tool_calls_is_an_error(self):
+        for said, called in (([-5400, -600, 600, 5400], [-5400, 5400]),   # between two tool calls
+                             ([-5400, -600, 600], [-5400]),                # after the last: the prompts go on
+                             ([-5400, -600, 600, 5000], [5400])):          # before the first
+            errs = self.errors_of(said, called)
+            self.assertTrue(any('session session_01: no tool call from' in e and 'with 2 commit(s)' in e for e in errs),
+                            (said, called, errs))
+
+    def test_idle_time_and_commits_beside_a_tool_call_are_fine(self):
+        for said, called, more in (([600, 4000, 9000], [600, 9000], ((), ())),               # no commit: idle time
+                                   ([-5400, -600, 600, 5400], [-5400, 70, 5400], ((), ())),  # a call's own commits
+                                   ([-5400, -600, 600, 5400], [-5400, -50, 50, 7000], ((), ())),  # a turn's end, then
+                                   ([-5400, -600, 600, 5400], [-5400, 5400], ([-90, 90], [-30, 70])),  # another session
+                                   ([-1800, -600, 600, 1800], [-1800, 1800], ((), ()))):     # an hour at most
+            self.assertEqual(self.errors_of(said, called, more), [], (said, called, more))
+
+
 if __name__ == '__main__':
     unittest.main()
