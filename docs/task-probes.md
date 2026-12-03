@@ -271,7 +271,8 @@ an extra rubric item, never the only check of a behaviour.
 `{"t", "wheel": n}` (notches, -20 to 20, not 0; positive scrolls up) and `{"t", "move": [dx, dy], "over": s}` (pixels
 right and down, spread over `over` seconds) reach the game through Slate as a device's do (the engine's
 `MouseWheelAxis`, `MouseX`/`MouseY` while the game holds the mouse). A click no UMG button takes finds a Slate button by
-its text, tag or type. Every input that didn't land (a click no button took, a wheel or move no game viewport
+its text, tag or type; a caption of several lines (its word over its cost) is also named by its first line, a whole
+caption that matches taken first. Every input that didn't land (a click no button took, a wheel or move no game viewport
 received, a stage nothing took, a named shot whose file wasn't written) is listed in probe.json `inputs_missed`, and
 `screenshots` lists only files written; two named shots asked in one frame are one capture, the second a copy.
 
