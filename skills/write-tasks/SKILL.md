@@ -1169,6 +1169,9 @@ The task's score is then max(0, (positive weights x levels + penalty weights x h
 item's level is 1 only when all its checks pass (binary) or the quarter of its checks passed (gradient). The task
 check prints each side's rubric score. Reason: the buyer scores a task by its rubric, so the rubric must say exactly
 what the checks grade, each check once.
+A side none of whose feature or fix checks passes (one of an outcome milestone, not a build, boot, log, package or
+file check, not a penalty item's) scores 0 whatever its regression items give: the start scores 0, and so does a
+change that flips no feature check (a comment, a renamed file). Reason: the buyer pays nothing for a no-op.
 
 ## 7. What must never reach the agent
 
