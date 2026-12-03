@@ -136,7 +136,12 @@ from `TakeDamage`. Key gameplay state is a
   (flat colour or simple shapes a style guide asks for are the style, done on purpose and finished). Characters and creatures are animated. Store content in any folder under `Content/` (e.g. `Content/Fab/<Pack>/`), committed through Git LFS and never
   git-ignored (the repo stays private; commit-always skill, "Store packs are committed"); adapt it (materials, kitbash, set
   dressing, lighting). Record every asset that came from outside in `assets.manifest.json` (format `assets-manifest/v1`, docs/game-format.md: URL, licence, version, the repo paths of its files,
-  changes) and credits in `Docs/ThirdPartyNotices.md`, written as a normal developer would. Need a paid asset? Write an "Asset
+  changes) and credits in `Docs/ThirdPartyNotices.md`, written as a normal developer would. Every file that came from
+  outside is listed under its asset in `assets.manifest.json`, a pack's licence file and anything renamed or moved out
+  of the pack's folder included, and `Docs/ThirdPartyNotices.md` names every asset by its `assets.manifest.json` name
+  and every vendor whose files the game ships (a file or folder named after a vendor, such as a store pack's own prefix,
+  is that vendor's): the validator rejects a game that misses one, because whoever receives the game must be able to
+  tell where every file came from and under which licence. Need a paid asset? Write an "Asset
   requests" list (URL, price, licence, UE 5.7 support, what it replaces) in your design doc and message the coordinator.
 - **Sound:** every sound effect comes through the **sound** skill (read it before writing the audio direction): cues
   listed in the design doc, clips chosen by their numbers and measured with `tools/sfx.py`, CC0 or CC BY only, recorded in
@@ -209,8 +214,16 @@ GPT** model ids, **Google Antigravity / Gemini** model ids) out of game content 
   account name (in paths): enforced in every non-script file; scripts that already ran keep it (packaging scrubs them).
 - The machine hooks (the same scripts under Claude Code, Codex and Antigravity) record every tool call to
   `<GF_ROOT>\.recording\<slug>\actions.jsonl`, every prompt you are given and every reply you write to
-  `messages.jsonl`, and every commit to `commits.jsonl`; all three are delivered with the game's dataset. Leftover
+  `messages.jsonl`, and every commit to `commits.jsonl`; a dataset delivers the first two in `History/sessions/`, and a
+  game without both is rejected. Leftover
   changes are auto-committed as `WIP` at the end of a turn (commit properly instead).
+- **Keep the recorded sessions intact.** Never edit, trim, merge or rewrite `actions.jsonl` or `messages.jsonl` by hand,
+  never restart or power off the machine while a session is writing them (a cut write leaves a row that cannot be read),
+  and package on the machine the sessions were recorded on. Every row must read as one JSON object with its session and
+  its time, every session must have both its prompts and replies and its tool calls, and a session's tool calls must
+  fall within an hour of its first prompt and its last reply; a game whose sessions break any of this is rejected,
+  because the sessions are the record of how the game was made and a gap in them is work nobody can see. A side session
+  that changed nothing is left out with the packager's option to exclude sessions, never shipped in part.
 
 ## Replay-friendly work
 

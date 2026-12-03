@@ -99,6 +99,12 @@ Every asset needs an https `url` (its listing or source page), except one made i
 studio's own earlier project): that one has `"origin": "studio"` and a short `description` (what it is, where it comes
 from inside the studio) instead of a url.
 
+Every third party's file is listed under its asset, and credited (2026-12-02): every file that came from outside is
+covered by an asset's `files` (a pack folder, a file whose name or folder names an asset vendor, a licence file such
+as a font's `OFL.txt` included), `Docs/ThirdPartyNotices.md` names every third-party asset by its `name`, and it
+credits every vendor a file's path names (the asset vendors `tools/validate-game.py` lists in `VENDORS`). A game that
+misses one is rejected.
+
 `files` are repo paths; one ending in `/` stands for every file under it. Each must be committed (repo check) and be
 inside `UEProject/` of `Dataset.zip` (dataset check). Content shipped with the engine and content made by the game's
 own scripts are not listed. `tools/migrate-assets-manifest.py <repo>` converts the earlier shapes (dry run first; it
@@ -139,7 +145,7 @@ desktop game.
 | `git.log` | yes | every commit up to the release, oldest first: message, `dev_NN` authors, dates, full text diff; binaries as path + sha256 |
 | `workflow.jsonl` | yes | the creation record; **the person's directions are `user.direction` rows** (the prompts and replies themselves are in `History/sessions/`) |
 | `Brief/` | yes | `brief.md`, the original brief; `design.md`, the design doc with story bible and status |
-| `History/` | no | `<game>.bundle` (the release commit's history as `refs/heads/main` and each task's start branch as `refs/heads/starts/<task>`, nothing else: no side branch, tag off main or stash, and never the tasks branch) and `lfs/objects/<aa>/<bb>/<sha256>` (every Git LFS object of every commit of the bundle); `sessions/messages.jsonl` (every prompt the person typed and every reply the model wrote) and `sessions/actions.jsonl` (every tool call), when the game's sessions were recorded |
+| `History/` | no | `<game>.bundle` (the release commit's history as `refs/heads/main` and each task's start branch as `refs/heads/starts/<task>`, nothing else: no side branch, tag off main or stash, and never the tasks branch) and `lfs/objects/<aa>/<bb>/<sha256>` (every Git LFS object of every commit of the bundle); `sessions/messages.jsonl` (every prompt the person typed and every reply the model wrote) and `sessions/actions.jsonl` (every tool call), both required |
 | `Tasks/` | no | the game's tasks, each split: `Tasks/<name>/task.json` (the agent's part) and `Tasks/<name>/grader.json` (milestones, `seed.reference`), plus a generated `README.md` |
 | `Checks/` | no | every shipped task's latest VALID `task-check/2` result (`<task>.json`), `writer-scores.json` (`writer-task-scores/1`), and small blind judge/`seen` answer JSON files; no screenshots, probes or logs |
 | `UEProject/` | no | the project at the release commit, store content included |
@@ -155,9 +161,11 @@ made (machine/README.md, Recording), one JSON row per line: `messages.jsonl`, ev
 a `thinking` row is a reasoning summary the agent saved for a turn (`redacted` true and no text when the agent saved it without readable text)), and `actions.jsonl`, every tool call with its input and
 its whole result (up to 1,000,000 characters, `response_chars` and `response_truncated` on a longer one; a picture or other binary payload as a short marker). A game recorded before 2026-11-12 has no `thinking` rows and only the start of each result. Rows up to the release commit's time, without the sessions that packaged; scrubbed like every
 other text file; full commit ids are the delivered history's. `session_id` is `session_NN`, the same session in both
-files, and `time` orders the rows. `manifest.json` `history.sessions` names the files and counts their rows. Both files
-are optional: a game whose sessions were recorded before prompts and replies were has no `messages.jsonl` (the
-validators note it, never an error).
+files. `manifest.json` `history.sessions` names the files and counts their rows. Both files are required, each with a
+row (2026-12-02), and read strictly: every row is one JSON object in UTF-8 with its `session_id` and a `time` that
+parses (a row with NUL bytes, a bad escape or cut short is an error; the order of the rows is not checked), the same
+sessions are in both files, and each session's tool calls fall within an hour of its first prompt and its last reply.
+A game that breaks any of this is rejected.
 
 **The history is rewritten for delivery** (user decision 2026-10-15; the game repos are not changed): authors and
 committers become `dev_NN`, agent trailer lines go, the scrub rules apply to every message and text blob, and LFS

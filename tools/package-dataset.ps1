@@ -526,7 +526,7 @@ function New-Delivery([string]$Src, [string]$Dest, [string]$Variant) {
                 $sessionRows[$f] = @([IO.File]::ReadLines($sf) | Where-Object { $_.Trim() }).Count
             }
             if ($sessionRows.Count) { $null = Invoke-ShaRemap $sesDir }
-            foreach ($f in 'messages.jsonl', 'actions.jsonl') { if (-not $sessionRows.Contains($f)) { Write-Host "  note: no History/sessions/$f (the package has no History\$f rows)" -ForegroundColor Yellow } }
+            foreach ($f in 'messages.jsonl', 'actions.jsonl') { if (-not $sessionRows.Contains($f)) { throw "no History/sessions/$f (the package has no History\$f rows): a game is rejected without its creation sessions; package it again on the machine its sessions were recorded on" } }
         }
         if ($taskNames.Count) {
             $null = Copy-TreeChecked $tasksDir (Join-Path $Dest 'Tasks') $true '' 'Tasks/'
@@ -761,7 +761,13 @@ foreach ($r in $results) {
     Write-Host "  $($r.name): scan $($verdict -replace '\s+\S+$', '') | layout $vv"
     if ($verdict -notmatch '^PASS' -or $vv -notmatch '^(VALID|PENDING)') { $fail = $true; $vo | Where-Object { $_ -match '^\s+(x|!)' } | Write-Host }
 }
-if ($fail) { throw 'a delivery failed the scan or the layout check: nothing zipped' }
+# The creation sessions read row by row and paired, and the third-party content credited and listed
+# (tools\validate-game.py --creation-only): every finding an error, as the Lab rejects it.
+foreach ($r in ($results | Where-Object { -not $_.repo })) {
+    $co = & $rulesPy (Join-Path $PSScriptRoot 'validate-game.py') --dataset $r.dest --creation-only --no-layout --quiet 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -ne 0) { $fail = $true; $co | Where-Object { $_ -match '^\s+x' } | Write-Host }
+}
+if ($fail) { throw 'a delivery failed the scan, the layout check or the creation and third-party rules: nothing zipped' }
 if (-not $NoZip) {
     foreach ($r in ($results | Where-Object { -not $_.repo })) {
         # one name for every game: <game>\Dataset.zip (top folder inside stays <game>/)

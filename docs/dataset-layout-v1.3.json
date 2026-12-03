@@ -49,7 +49,7 @@
       "kind": "dir",
       "required": true,
       "in_repo_dataset": false,
-      "what": "the full git history: <game>.bundle (the release commit's history as refs/heads/main and each task's start branch as refs/heads/starts/<task>, nothing else: no side branch, tag off main or stash, and never the tasks branch; scrubbed: anonymised authors, no tool or vendor names) and lfs/objects/<aa>/<bb>/<sha256> (every Git LFS object of every commit of the bundle, in git's own layout). Restore: git clone <game>.bundle <dir>, copy lfs/ into <dir>/.git/lfs/, git lfs checkout. Optional: sessions/messages.jsonl and sessions/actions.jsonl, the creation sessions as recorded (sessions, below)",
+      "what": "the full git history: <game>.bundle (the release commit's history as refs/heads/main and each task's start branch as refs/heads/starts/<task>, nothing else: no side branch, tag off main or stash, and never the tasks branch; scrubbed: anonymised authors, no tool or vendor names) and lfs/objects/<aa>/<bb>/<sha256> (every Git LFS object of every commit of the bundle, in git's own layout). Restore: git clone <game>.bundle <dir>, copy lfs/ into <dir>/.git/lfs/, git lfs checkout. Required: sessions/messages.jsonl and sessions/actions.jsonl, the creation sessions as recorded (sessions, below)",
       "must_contain": [
         "*.bundle"
       ]
@@ -239,7 +239,7 @@
     "directions": "every direction a person gave (what to change and why) is a user.direction row, written before the work it caused; rows acting on it carry \"direction\": <id>. The prompts and replies themselves are in History/sessions/messages.jsonl."
   },
   "sessions": {
-    "what": "History/sessions/ (full variant, optional): the creation sessions as the machine's recording hooks wrote them, one JSON row per line",
+    "what": "History/sessions/ (full variant, required): the creation sessions as the machine's recording hooks wrote them, one JSON row per line",
     "files": {
       "messages.jsonl": "every prompt the person typed (role user), every reply the model wrote (role assistant) and every reasoning summary the agent saved (role thinking; redacted true and no text when it was saved without readable text): time, session_id, agent, role, message_id, text; model, images, mid_turn, phase, subagent (the subagent that wrote it or was sent it: Claude Code agent-<id>, Codex its thread id), encrypted (a Codex message between agents: its payload is encrypted, only its readable header is kept) when they apply",
       "actions.jsonl": "every tool call: time, session_id, agent, event, cwd, tool, tool_use_id, input, response (the whole result up to 1,000,000 characters; its first 8,000 in a game recorded before 2026-11-12); a subagent's call carries subagent (and, live, agent_type)"
@@ -247,7 +247,7 @@
     "rows": "up to the release commit's time; the sessions that packaged the game and the ones left out by hand are not in either file; session_id is session_NN, the same session in both files",
     "scrub": "like every other text file of the delivery; full commit ids are the delivered history's",
     "manifest": "history.sessions: {\"messages\": {\"file\", \"rows\"}, \"actions\": {\"file\", \"rows\"}}, each present when its file is",
-    "absent": "a game whose sessions were recorded before prompts and replies were has no messages.jsonl: reported, never an error"
+    "required": "both files are required, each with at least one row, every row one JSON object in UTF-8 with its session_id and a time that parses (no NUL bytes, no bad escape, no cut row; the order of the rows is not checked), and the two files' sessions paired: the same session ids in both, each session's tool calls no more than an hour before its first message or after its last; anything else is an error; what else is wrong inside a row is a warning (2026-12-02: a game without both files is rejected)"
   },
   "tasks": {
     "count": "at least 5; about 10 recommended; at least 4 of them hard; the others may be medium (what a task that names no difficulty is), none easier",
