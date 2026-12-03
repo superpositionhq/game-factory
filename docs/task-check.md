@@ -465,3 +465,11 @@ it build is the task, set `"fails_at_start": true` on the build check (then no t
 
 **`... LFS object(s) ... aren't in ...'s local store`** (an ERROR line, not a verdict): fetch them,
 `git -C <repo> lfs fetch origin <commit>`, and run again.
+
+## The rubric and a gate's evidence
+
+A task with a `rubric` (the write-tasks skill) is checked against its rules by validate-game, and the task check's
+result for each side carries `rubric`: its score and each item's level, as the Lab sums it (tools/task_rubric.py). A
+check skipped by the gate rule reads `"state": "not_run"` and `"skipped_by"` naming the gate; the gate check's row keeps
+`gate`: the play, the inputs it staged that didn't land, what the probe said of each, what the check expected, and
+whether the reference's play landed them.

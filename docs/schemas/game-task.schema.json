@@ -1497,6 +1497,107 @@
       "title": "ComponentsMeasure",
       "type": "object"
     },
+    "Criterion": {
+      "additionalProperties": false,
+      "description": "One rubric item: the buyer's fields (Rubric 字段) and `checks`, the Lab's.",
+      "properties": {
+        "checks": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "criterion_necessity": {
+          "enum": [
+            "Explicit",
+            "Implicit"
+          ],
+          "title": "Criterion Necessity",
+          "type": "string"
+        },
+        "criterion_type": {
+          "enum": [
+            "Objective",
+            "Subjective"
+          ],
+          "title": "Criterion Type",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "dimension": {
+          "enum": [
+            "完整性",
+            "可玩性",
+            "需求对齐",
+            "美观度与表现质量",
+            "游戏设计与体验",
+            "工程与运行质量"
+          ],
+          "title": "Dimension",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^R\\d{2,3}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "levels": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Levels"
+        },
+        "type": {
+          "enum": [
+            "binary",
+            "gradient"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "weight": {
+          "enum": [
+            10,
+            7,
+            3,
+            -3,
+            -7,
+            -10
+          ],
+          "title": "Weight",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "dimension",
+        "criterion_type",
+        "criterion_necessity",
+        "type",
+        "weight",
+        "checks"
+      ],
+      "title": "Criterion",
+      "type": "object"
+    },
     "Cursor": {
       "additionalProperties": false,
       "description": "The mouse cursor moved to a viewport point (fractions 0-1); a following LeftMouseButton press clicks there.\nSince 1.17.0 the viewport's own mouse position goes there too, where a game reads it from its player controller (a\nHUD's hit boxes, a menu painted on a canvas).",
@@ -6719,6 +6820,23 @@
       "minLength": 1,
       "title": "Title",
       "type": "string"
+    },
+    "rubric": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric"
     }
   },
   "required": [

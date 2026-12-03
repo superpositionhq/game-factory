@@ -39,6 +39,8 @@ import secrets
 import time
 from pathlib import Path
 
+import task_rubric  # tools/task_rubric.py (the checker runs with tools/ on its path)
+
 from . import FORMAT, judges, probes, seeds, seen, tasks, unreal, verdict
 from .digest import canonical_digest
 
@@ -641,6 +643,19 @@ class Grade:
                 return False, f"task play {play['name']}: {said}"
         return True, NOT_JUDGED
 
+    def gate_evidence(self, check, play):
+        """What a gate check's row keeps (the Lab's game grader 1.45.0, its plays.gate_record): the play, the inputs it
+        staged that didn't land, what the probe said of each, what the check expected, and whether the reference's play
+        landed them (True when a reference was played here, else None)."""
+        found = self.side.probe_play(play) if self.side.built() else None
+        rows = probes.missed(found.probe) if found is not None and found.probe is not None else []
+        times = [float(r["t"]) for r in rows or []]
+        staged = [i for i in play.get("inputs") or [] if any(abs(float(i.get("t", -1)) - t) < 0.06 for t in times)]
+        ref = getattr(self, "reference", None)
+        return {"play": play["name"], "staged": staged, "missed": list(rows or []),
+                "expects": str(check.get("describe") or check.get("question") or "")[:300],
+                "reference_landed": True if ref is not None and ref is not self.side and ref.built() else None}
+
     def gate_miss(self, check):
         """(play name, why) of the first of `check`'s task plays (a probe's play, a judge's plays) whose graded side
         missed an input, the graded game's (landing: the reference's play landed it), else None. The gate rule, as the
@@ -657,7 +672,7 @@ class Grade:
             except (OSError, RuntimeError, ValueError):
                 return None
             if landed and landed[0] is None and landed[1].startswith(MISSED):
-                return play["name"], landed[1]
+                return play["name"], landed[1], play
         return None
 
     def check(self, check):
@@ -712,13 +727,14 @@ class Grade:
     def run(self):
         """{"checks": [{name, kind, passed, required, detail, group}], "probes": {name: {value, threshold, start,
         fix}}}."""
-        rows, passed, gates = [], {}, {}
+        rows, passed, gates, marks = [], {}, {}, {}
         for group, check in tasks.checks(self.task):
             missing = [n for n in check["needs"] if not passed.get(n)]
             if missing:
                 ok, detail = False, f"not run: needs {missing[0]}"
             elif (miss := self.gate_miss(check)) and miss[0] in gates:
                 ok, detail = False, verdict.gate_skipped(miss[0], gates[miss[0]])
+                marks[check["name"]] = {"state": "not_run", "skipped_by": gates[miss[0]]}
             else:
                 try:
                     ok, detail = self.check(check)
@@ -726,12 +742,15 @@ class Grade:
                     ok, detail = False, f"the checker failed ({type(exc).__name__}: {str(exc)[:200]})"
                 if miss and check["name"] not in self.task_errors:  # the play's gate (Lab game grader 1.42.0)
                     gates[miss[0]] = check["name"]
+                    marks[check["name"]] = {"gate": self.gate_evidence(check, miss[2])}
                     ok, detail = False, detail if not ok else f"task play {miss[0]}: {miss[1]}"
             passed[check["name"]] = bool(ok)
             rows.append({"name": check["name"], "kind": check["kind"], "passed": bool(ok),
                          "required": check["required"], "weight": check["weight"], "detail": str(detail)[:700],
-                         "group": group})
+                         "group": group, **marks.get(check["name"], {})})
+        rubric = task_rubric.score(self.task["rubric"], rows) if self.task.get("rubric") else None
         return {"checks": rows, "probes": self.measured, "task_errors": self.task_errors,
+                **({"rubric": {"score": rubric[0], "levels": rubric[1]}} if rubric else {}),
                 "uncalibrated": self.uncalibrated}
 
 

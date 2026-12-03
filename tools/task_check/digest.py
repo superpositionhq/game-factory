@@ -8,7 +8,7 @@ Standard library only.
 import hashlib
 import json
 
-GRADER_KEYS = ("milestones",)
+GRADER_KEYS = ("milestones", "rubric")
 
 
 def merged(task, grader):
