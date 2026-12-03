@@ -17,7 +17,7 @@ tools/validate-dataset.ps1, which this script runs too on Windows unless --no-la
 Verdict: VALID (no errors), INVALID (errors). Exit code 0 / 2. Warnings never change the verdict.
 Standard library only (Python 3.10+).
 """
-import argparse, io, json, os, re, shutil, subprocess, sys, zipfile
+import argparse, datetime, io, json, os, re, shutil, subprocess, sys, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -375,8 +375,10 @@ def check_dataset(rep, path, area='dataset'):
     if m['variant'] == 'full':
         am = 'UEProject/assets.manifest.json'
         if v.has(am):
-            check_assets_manifest(rep, f'{area}: {am}', v.json(am),
+            data = v.json(am)
+            check_assets_manifest(rep, f'{area}: {am}', data,
                                   lambda f: v.has_dir('UEProject/' + f) if f.endswith('/') else (v.has('UEProject/' + f) or v.has_dir('UEProject/' + f)))
+            check_third_party(rep, area, v, data)
         else:
             rep.error(area, f'no {am}')
     rep.note(area, f'{m["game"]} {m["variant"]} {m["status"]}: {len(m["files"])} files, {len(m["scenarios"])} scenario video(s)')
@@ -397,6 +399,252 @@ def git_out(*args, input=None):
     return r.stdout
 
 
+# ---- the creation sessions read row by row, and the third party's files credited and listed ---------------------------
+# The same rules the Lab holds a game to (it shares no code with this factory): every rule here is an error.
+SESSION_FILES = ('History/sessions/messages.jsonl', 'History/sessions/actions.jsonl')
+# A session's tool calls may start before its first message or end after its last by at most this much: a turn's
+# reply is written when the turn ends, so its own tool calls fall inside; the hour covers a turn cut short.
+SESSION_TOLERANCE_SECONDS = 3600
+SESSION_MAX_ROW_BYTES = 16 << 20   # a row is a tool call with its result, up to 1,000,000 characters as recorded
+
+
+def _session_time(value):
+    """A row's `time` as seconds since the epoch, or None when it is no ISO 8601 time (no offset: read as UTC)."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        t = datetime.datetime.fromisoformat(value[:-1] + '+00:00' if value.endswith('Z') else value)
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
+
+
+# A row that stops short: a new row begins inside it (one row's first key after its start; a key inside a string has
+# its quotes escaped, so it cannot match there)
+NEXT_ROW = re.compile(rb'\{"(?:schema|time|session_id)"\s*:')
+
+
+def _unreadable(raw, error):
+    """Why a row (its bytes, without its line end) is not JSON: a bad escape, a cut row (a string left open, the row
+    ending before its value does, or another row glued on), or not JSON."""
+    text = str(error)
+    if 'escape' in text.lower():
+        return 'a bad escape'
+    pos, doc = getattr(error, 'pos', None), getattr(error, 'doc', '')
+    if 'Unterminated' in text or (pos is not None and pos >= len(doc.rstrip())) or NEXT_ROW.search(raw, 1):
+        return 'a cut row'
+    return 'not JSON'
+
+
+def read_session_file(f):
+    """A session file's rows, from a binary file object, read strictly: ({session_id: [first, last, rows]},
+    [(line, why) of each row that is not a JSON object in UTF-8], [(line, why) of each row without a session_id and a
+    time that parses]). The order of the rows is not checked."""
+    spans, bad, untimed, line = {}, [], [], 0
+    while True:
+        raw = f.readline(SESSION_MAX_ROW_BYTES + 1)
+        if not raw:
+            break
+        line += 1
+        if len(raw) > SESSION_MAX_ROW_BYTES and not raw.endswith(b'\n'):
+            bad.append((line, f'a row longer than {SESSION_MAX_ROW_BYTES >> 20} MiB'))
+            while raw and not raw.endswith(b'\n'):
+                raw = f.readline(SESSION_MAX_ROW_BYTES + 1)
+            continue
+        raw = raw.rstrip(b'\r\n')
+        if not raw.strip():
+            continue
+        if b'\x00' in raw:
+            bad.append((line, 'NUL bytes'))
+            continue
+        try:
+            r = json.loads(raw.decode('utf-8'))
+        except UnicodeDecodeError:
+            bad.append((line, 'not UTF-8'))
+            continue
+        except ValueError as e:
+            bad.append((line, _unreadable(raw, e)))
+            continue
+        if not isinstance(r, dict):
+            bad.append((line, 'not a JSON object'))
+            continue
+        sid, t = r.get('session_id'), _session_time(r.get('time'))
+        if not isinstance(sid, str) or not sid or t is None:
+            untimed.append((line, 'no session_id' if not isinstance(sid, str) or not sid else
+                            'no time' if r.get('time') is None else f'time {str(r.get("time"))[:40]!r}'))
+            continue
+        s = spans.get(sid)
+        spans[sid] = [t, t, 1] if s is None else [min(s[0], t), max(s[1], t), s[2] + 1]
+    return spans, bad, untimed
+
+
+def _session_when(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+
+
+def session_rule_errors(opened):
+    """The errors of the two session files: `opened(rel)` opens one as a binary file object, or None when it is not
+    there (its absence is reported apart). Every row a JSON object with its session_id and a time; the same sessions in
+    both files; each session's tool calls within its messages' span, give or take SESSION_TOLERANCE_SECONDS."""
+    errors, read = [], {}
+    for rel in SESSION_FILES:
+        f = opened(rel)
+        if f is None:
+            continue
+        with f:
+            spans, bad, untimed = read_session_file(f)
+        name = rel.rsplit('/', 1)[-1]
+        read[name] = spans
+        if bad:
+            errors.append(f'{name}: {len(bad)} row(s) that are not a JSON object: '
+                          + '; '.join(f'line {n} {why}' for n, why in bad[:5])
+                          + ' (package again from the sessions as recorded; never edit them by hand)')
+        if untimed:
+            errors.append(f'{name}: {len(untimed)} row(s) without a session_id and a time that parses: '
+                          + '; '.join(f'line {n} {why}' for n, why in untimed[:5]))
+    m, a = read.get('messages.jsonl'), read.get('actions.jsonl')
+    if m and a:
+        for sid in sorted(set(a) - set(m)):
+            errors.append(f'session {sid}: {a[sid][2]} tool call(s) from {_session_when(a[sid][0])} to '
+                          f'{_session_when(a[sid][1])}, but no prompt or reply in messages.jsonl')
+        for sid in sorted(set(m) - set(a)):
+            errors.append(f'session {sid}: {m[sid][2]} prompt(s) and repl(ies) from {_session_when(m[sid][0])} to '
+                          f'{_session_when(m[sid][1])}, but no tool call in actions.jsonl')
+        for sid in sorted(set(m) & set(a)):
+            if (a[sid][0] < m[sid][0] - SESSION_TOLERANCE_SECONDS
+                    or a[sid][1] > m[sid][1] + SESSION_TOLERANCE_SECONDS):
+                errors.append(f'session {sid}: tool calls {_session_when(a[sid][0])} to {_session_when(a[sid][1])}, '
+                              f'prompts and replies {_session_when(m[sid][0])} to {_session_when(m[sid][1])}: the '
+                              'prompts and replies of more than an hour of tool calls are missing')
+    return errors
+
+
+# The asset vendors a file's path can name, each as (name, what in a path names it, what in ThirdPartyNotices.md
+# credits it): the one list, for every check here. A file naming a vendor is that vendor's work.
+VENDORS = (
+    ('Synty', r'synty|(?<![a-z])polygon[a-z]{3,}[_/]|(?<![a-z])polygon_[a-z]{3,}/', r'synty|polygon'),
+    ('Quaternius', r'quaternius|(?<![a-z])ual\d', r'quaternius|universal animation library'),
+    ('Mixamo', r'mixamo', r'mixamo'),
+    ('Kenney', r'kenney', r'kenney'),
+    ('KayKit', r'kaykit', r'kaykit|kay lousberg'),
+    ('Poly Haven', r'poly[ _-]?haven', r'poly ?haven'),
+    ('ambientCG', r'ambientcg', r'ambientcg|ambient cg'),
+    ('Quixel Megascans', r'megascans|quixel', r'megascans|quixel|fab'),
+    ('Fab', r'(?<![a-z])fab[ _-]', r'(?<![a-z])fab(?![a-z])'),
+    ('Freesound', r'freesound|(?<![a-z0-9])fs_\d+_', r'freesound'),
+    ('Sketchfab', r'sketchfab', r'sketchfab'),
+    ('TurboSquid', r'turbosquid', r'turbosquid'),
+    ('CGTrader', r'cgtrader', r'cgtrader'),
+    ('Leartes', r'leartes', r'leartes'),
+    ('Kevin Iglesias', r'kevin[ _-]?iglesias', r'kevin iglesias'),
+    ('Unity Asset Store', r'asset[ _-]?store', r'asset store'),
+    ('itch.io', r'itch\.io|itchio', r'itch\.?io'),
+    ('OpenGameArt', r'opengameart', r'opengameart'),
+    ('Baidu Netdisk download', r'baidunetdisk', r'(?!)'),
+)
+_VENDORS = [(n, re.compile(p, re.I), re.compile(w, re.I)) for n, p, w in VENDORS]
+LICENCE_FILE = re.compile(r'(?:^|[/_ -])(?:licen[cs]e|ofl|copying)(?:[_ -][^/]*)?\.(?:txt|md|html?|pdf)$', re.I)
+
+
+def vendor_of(path):
+    return next((n for n, rx, _ in _VENDORS if rx.search(path)), None)
+
+
+def is_licence_file(path):
+    leaf = path.rsplit('/', 1)[-1]
+    return bool(LICENCE_FILE.search('/' + leaf)) and leaf.lower() != 'thirdpartynotices.md'
+
+
+def asset_covers(path, listed):
+    """Whether an assets.manifest.json path (a file, a folder, a folder ending in /, a glob's folder) covers `path`."""
+    for entry in listed:
+        stem = entry.split('*')[0]
+        folder = stem.rstrip('/')
+        if folder and (path == folder or path.startswith(folder + '/') or ('*' in entry and path.startswith(stem))):
+            return True
+    return False
+
+
+def third_party_errors(assets, content, raw, packs, notices, project):
+    """The errors of a game's third-party content. `assets`: assets.manifest.json's assets; `content`: every content
+    file (relative to the project); `raw`: those that are not the game's own code or the engine's data files; `packs`:
+    {pack folder: files} of the pack folders no listed asset covers; `notices`: ThirdPartyNotices.md's text or None.
+    Every third-party asset named in the notices, every vendor a content path names credited there, and every pack,
+    file naming a vendor and licence file covered by a listed asset."""
+    errors = []
+    third = [a for a in assets if isinstance(a, dict) and a.get('origin') != 'studio']
+    text = notices or ''
+    if notices is None and third:
+        errors.append(f'no {project}/Docs/ThirdPartyNotices.md, for {len(third)} third-party asset(s): credit each '
+                      'one there by its assets.manifest.json name')
+    else:
+        missing = [str(a.get('name')) for a in third if str(a.get('name', '')).lower() not in text.lower()]
+        if missing:
+            errors.append(f'{project}/Docs/ThirdPartyNotices.md does not name {len(missing)} third-party asset(s) '
+                          f'by their assets.manifest.json name: {", ".join(missing[:10])}')
+    found = {}
+    for p in content:
+        v = vendor_of(p)
+        if v:
+            found.setdefault(v, []).append(p)
+    for name, _, words in _VENDORS:
+        if name in found and not words.search(text):
+            errors.append(f'{len(found[name])} file(s) name {name}, e.g. {project}/{found[name][0]}, and '
+                          f'{project}/Docs/ThirdPartyNotices.md does not credit {name}')
+    listed = [str(f) for a in assets if isinstance(a, dict) for f in (a.get('files') or [])]
+    for folder, n in sorted(packs.items()):
+        errors.append(f'{project}/{folder} ({n} files): a pack no asset of assets.manifest.json covers')
+    in_packs = tuple(packs)
+    groups = {}
+    for p in raw:
+        g = vendor_of(p) or ('licence files' if is_licence_file(p) else None)
+        if g and not p.startswith(in_packs) and not asset_covers(p, listed):
+            groups.setdefault(g, []).append(p)
+    for g, ps in sorted(groups.items()):
+        errors.append(f'{len(ps)} third-party file(s) ({g}) no asset of assets.manifest.json covers, e.g. '
+                      f'{project}/{ps[0]}: list each under its asset (or a new one with its source and licence)')
+    return errors
+
+
+def open_session_bytes(v):
+    """A dataset view's session file opener for session_rule_errors: binary, never decoded with replacement."""
+    def opened(rel):
+        if not v.has(rel):
+            return None
+        return v.zip.open(v.names[rel]) if v.zip else open(v.names[rel], 'rb')
+    return opened
+
+
+# The folders under Content/ that hold store packs, one pack a folder in each
+PACK_FOLDERS = ('fab', 'thirdparty', 'third_party', 'third-party', 'marketplace')
+
+
+def check_third_party(rep, area, v, data):
+    """Full variant: the game's third-party content (the same rules as the Lab's): every third-party asset of
+    assets.manifest.json named in UEProject/Docs/ThirdPartyNotices.md, every vendor a content file's path names credited
+    there, and every pack folder, file naming a vendor and licence file covered by a listed asset. All errors."""
+    assets = data.get('assets') if isinstance(data, dict) and isinstance(data.get('assets'), list) else []
+    files = [n[len('UEProject/'):] for n in v.names if n.startswith('UEProject/')]
+    content = [p for p in files if p.split('/')[0] in ('Content', 'Plugins', 'RawAssets')]
+    own = ('.cpp', '.h', '.cs', '.ini', '.uplugin', '.uproject', '.json', '.py')
+    packs = {}
+    for p in content:   # a store pack's folder: Content/Fab/<pack>/, Content/ThirdParty/<pack>/ and the like
+        parts = p.split('/')
+        if parts[0] == 'Content' and len(parts) > 3 and parts[1].lower() in PACK_FOLDERS:
+            packs[f'Content/{parts[1]}/{parts[2]}/'] = packs.get(f'Content/{parts[1]}/{parts[2]}/', 0) + 1
+    listed = [str(f) for a in assets if isinstance(a, dict) for f in (a.get('files') or [])]
+    # a pack is covered by an asset that lists it, a folder holding it or a file inside it
+    packs = {k: n for k, n in packs.items() if not asset_covers(k, listed) and not any(f.startswith(k) for f in listed)}
+    raw = [p for p in content if not p.lower().endswith(own)]
+    notes = 'UEProject/Docs/ThirdPartyNotices.md'
+    notices = None
+    if v.has(notes):
+        with v.open_text(notes) as f:
+            notices = f.read()
+    for e in third_party_errors(assets, content, raw, packs, notices, 'UEProject'):
+        rep.error(f'{area}: third-party content', e)
+
+
 def check_sessions(rep, area, v, m):
     """Full variant: History/sessions/, the creation sessions as recorded: messages.jsonl (every prompt the person
     typed and every reply the model wrote) and actions.jsonl (every tool call), one JSON row per line. Games recorded
@@ -410,8 +658,8 @@ def check_sessions(rep, area, v, m):
     for name, keys in files.items():
         rel = f'History/sessions/{name}'
         if not v.has(rel):
-            rep.note(a, f'no {name}' + (': the prompts and replies of the creation sessions are not in this dataset'
-                                        if name == 'messages.jsonl' else ''))
+            rep.error(a, f'no {name}: a game is rejected without its creation sessions (package it again where '
+                         'they were recorded)')
             continue
         rows, bad, raw_ids, sessions, roles = 0, 0, 0, set(), {}
         with v.open_text(rel) as f:
@@ -422,8 +670,10 @@ def check_sessions(rep, area, v, m):
                 try:
                     r = json.loads(line)
                 except ValueError:
-                    r = None
-                if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in ('time', 'session_id') + keys):
+                    continue   # a row that is no JSON object, or has no session_id and time, is an error below
+                if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in ('time', 'session_id')):
+                    continue
+                if not all(isinstance(r.get(k), str) for k in keys):
                     bad += 1
                     continue
                 sessions.add(r['session_id'])
@@ -431,8 +681,11 @@ def check_sessions(rep, area, v, m):
                     raw_ids += 1
                 if name == 'messages.jsonl':
                     roles[r['role']] = roles.get(r['role'], 0) + 1
+        if not rows:
+            rep.error(a, f'{name} holds no row: a game is rejected without its creation sessions')
+            continue
         if bad:
-            rep.warn(a, f'{name}: {bad} of {rows} row(s) are not a JSON object with {", ".join(("time", "session_id") + keys)}')
+            rep.warn(a, f'{name}: {bad} of {rows} row(s) without {", ".join(keys)}')
         if raw_ids:
             rep.warn(a, f"{name}: {raw_ids} row(s) carry the build machine's session id, not session_NN")
         if name == 'messages.jsonl' and set(roles) - {'user', 'assistant', 'thinking'}:
@@ -442,6 +695,8 @@ def check_sessions(rep, area, v, m):
             rep.warn(a, f'{name}: {rows} row(s), manifest.json history.sessions says {want}')
         detail = f'{roles.get("user", 0)} prompt(s), {roles.get("assistant", 0)} repl(ies), {roles.get("thinking", 0)} reasoning summar(ies)' if name == 'messages.jsonl' else f'{rows} row(s)'
         rep.note(a, f'{name}: {detail} in {len(sessions)} session(s)')
+    for e in session_rule_errors(open_session_bytes(v)):
+        rep.error(a, e)
 
 
 def check_history(rep, area, v, m):
@@ -2471,6 +2726,8 @@ def main():
     ap.add_argument('repo', nargs='?', help='a game repo (games/<slug>)')
     ap.add_argument('--dataset', help='validate only this dataset (Dataset.zip or a Dataset folder)')
     ap.add_argument('--no-layout', action='store_true', help='skip tools/validate-dataset.ps1')
+    ap.add_argument('--creation-only', action='store_true',
+                    help="with --dataset: only the creation sessions and the third-party content (what package-dataset.ps1 asks)")
     ap.add_argument('--content-only', action='store_true', help=argparse.SUPPRESS)  # used by validate-dataset.ps1
     ap.add_argument('--no-zip', action='store_true', help="skip the repo's Dataset.zip")
     ap.add_argument('--json', help='write the findings as JSON')
@@ -2529,6 +2786,12 @@ def main():
                 targets.append((os.path.join(repo, z), False))
     for path, repo_ds in targets:
         name = os.path.basename(path) if not repo_ds else 'Dataset/'
+        if a.creation_only:
+            v = DatasetView(path)
+            check_sessions(rep, f'dataset {name}', v, v.json('manifest.json') if v.has('manifest.json') else {})
+            if v.has('UEProject/assets.manifest.json'):
+                check_third_party(rep, f'dataset {name}', v, v.json('UEProject/assets.manifest.json'))
+            continue
         check_dataset(rep, path, f'dataset {name}')
         if not a.no_layout and not a.content_only:
             run_layout_validator(rep, path, repo_ds)

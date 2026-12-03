@@ -644,6 +644,107 @@ class Sessions(unittest.TestCase):
         self.assertEqual(len(bad), 1)
         self.assertIn('roles other than user, assistant and thinking: system', bad[0])
 
+    def errors_of(self, messages, actions):
+        """The errors of two session files given as bytes (None: the file is not there)."""
+        d = os.path.join(self.tmp, 'History', 'sessions')
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        for name, data in (('messages.jsonl', messages), ('actions.jsonl', actions)):
+            if data is not None:
+                with open(os.path.join(d, name), 'wb') as f:
+                    f.write(data)
+        rep = vg.Report()
+        vg.check_sessions(rep, 'dataset', vg.DatasetView(self.tmp), {'history': {}})
+        return [m for sev, _a, m in rep.items if sev == 'error']
+
+    def test_both_files_are_required_each_with_a_row(self):
+        m = (json.dumps(self.msg('user', 'Make the door open.')) + '\n').encode()
+        a = (json.dumps(self.act('ok')) + '\n').encode()
+        self.assertEqual(self.errors_of(m, a), [])
+        self.assertIn('no actions.jsonl: a game is rejected without its creation sessions (package it again where they '
+                      'were recorded)', self.errors_of(m, None))
+        self.assertIn('messages.jsonl holds no row: a game is rejected without its creation sessions', self.errors_of(b'\n', a))
+
+    def test_every_row_parses_and_the_sessions_pair(self):
+        """Every row a JSON object in UTF-8 with its session_id and a time; the same sessions in both files; a
+        session's tool calls within an hour of its prompts and replies. All errors."""
+        m = (json.dumps(self.msg('user', 'Make the door open.')) + '\n').encode()
+        a = (json.dumps(self.act('ok')) + '\n').encode()
+        row = lambda **k: (json.dumps(dict(self.act('ok'), **k)) + '\n').encode()
+        for extra, want in ((b'\x00\x00\x00\n', 'line 2 NUL bytes'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "C:\\qa"}\n', 'line 2 a bad escape'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut', 'line 2 a cut row'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "\xff"}\n', 'line 2 not UTF-8'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut\r\n' + a, 'line 2 a cut row'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", "t": "cut' + a, 'line 2 a cut row'),
+                            (b'{"time": "2026-11-11T10:00:02Z", "session_id": "session_01", oops}\n' + a, 'line 2 not JSON'),
+                            (b'{"session_id": "session_01", "event": "PostToolUse"}\n', 'line 2 no time'),
+                            (row(session_id='session_02'), 'session session_02: 1 tool call(s)'),
+                            (row(time='2026-11-11T11:00:01Z'), 'session session_01: tool calls'),
+                            (row(time='2026-11-11T08:59:59Z'), 'session session_01: tool calls')):
+            errs = self.errors_of(m, a + extra)
+            self.assertTrue(any(want in e for e in errs), (want, errs))
+        fine = m + (json.dumps(self.msg('thinking', '', redacted=True, time='2026-11-11T09:30:00Z')) + '\n').encode()
+        self.assertEqual(self.errors_of(fine, row(time='2026-11-11T10:59:00+00:00') + a + row(time='2026-11-11T08:31:00Z')), [],
+                         'out of order, within the hour, and an empty redacted summary are all fine')
+
+
+class ThirdParty(unittest.TestCase):
+    """UEProject/: every third-party asset named in Docs/ThirdPartyNotices.md, every vendor a content path names
+    credited there, every file naming a vendor or a licence file covered by an asset of assets.manifest.json."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='gft')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def errors_of(self, files, notices):
+        shutil.rmtree(os.path.join(self.tmp, 'UEProject'), ignore_errors=True)
+        for rel in files:
+            p = os.path.join(self.tmp, 'UEProject', rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, 'wb').write(b'bytes')
+        if notices is not None:
+            os.makedirs(os.path.join(self.tmp, 'UEProject', 'Docs'), exist_ok=True)
+            open(os.path.join(self.tmp, 'UEProject', 'Docs', 'ThirdPartyNotices.md'), 'w').write(notices)
+        data = {'assets': [{'name': 'Rock Pack', 'origin': 'store', 'files': ['Content/Store/Rocks/']}]}
+        rep = vg.Report()
+        vg.check_third_party(rep, 'dataset', vg.DatasetView(self.tmp), data)
+        return [m for sev, _a, m in rep.items if sev == 'error']
+
+    def test_listed_and_credited(self):
+        self.assertEqual(self.errors_of(['Content/Store/Rocks/SM_Rock.uasset', 'Content/Game/BP_Door.uasset'], 'Rock Pack, Fab.'), [])
+        self.assertIn('UEProject/Docs/ThirdPartyNotices.md does not name 1 third-party asset(s) by their '
+                      'assets.manifest.json name: Rock Pack', self.errors_of([], 'Nothing.'))
+        self.assertTrue(self.errors_of([], None)[0].startswith('no UEProject/Docs/ThirdPartyNotices.md'))
+        errs = self.errors_of(['Content/Megascans/T_Moss.uasset'], 'Rock Pack, Fab.')
+        self.assertTrue(any('(Quixel Megascans) no asset of assets.manifest.json covers' in e for e in errs), errs)
+        errs = self.errors_of(['Content/Kenney/T_Grass.uasset'], 'Rock Pack.')
+        self.assertTrue(any('name Kenney' in e for e in errs), errs)
+        errs = self.errors_of(['Plugins/Dialogue/LICENSE.txt'], 'Rock Pack.')
+        self.assertTrue(any('(licence files) no asset' in e for e in errs), errs)
+        errs = self.errors_of(['Content/Fab/Rivers/SM_Boat.uasset'], 'Rock Pack.')
+        self.assertIn('UEProject/Content/Fab/Rivers/ (1 files): a pack no asset of assets.manifest.json covers', errs)
+        self.assertEqual(self.errors_of(['Content/Store/Rocks/SM_Rock.uasset'], 'Rock Pack.'), [], 'a listed folder is no pack to ask about')
+
+    def test_the_packagers_check_of_a_dataset(self):
+        """`validate-game.py --dataset <folder> --creation-only`, which package-dataset.ps1 runs before zipping: the
+        sessions and the third-party content alone, exit 2 on an error."""
+        ds = os.path.join(self.tmp, 'lantern-hollow')
+        for rel, data in (('manifest.json', '{}'), ('UEProject/assets.manifest.json', json.dumps({'assets': []})),
+                          ('History/sessions/messages.jsonl', '{"time": "2026-11-11T10:00:00Z", "session_id": "session_01", "role": "user", "text": "x"}\n'),
+                          ('History/sessions/actions.jsonl', '{"time": "2026-11-11T10:00:01Z", "session_id": "session_01", "event": "PostToolUse"}\n')):
+            os.makedirs(os.path.dirname(os.path.join(ds, rel)), exist_ok=True)
+            open(os.path.join(ds, rel), 'w').write(data)
+        run = lambda: subprocess.run([sys.executable, os.path.join(TOOLS, 'validate-game.py'), '--dataset', ds, '--creation-only',
+                                      '--no-layout', '--quiet'], capture_output=True, text=True)
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        open(os.path.join(ds, 'History/sessions/actions.jsonl'), 'ab').write(b'\x00\x00\n')
+        r = run()
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn('line 2 NUL bytes', r.stdout)
+
 
 MOBILE_INI = """[/Script/AndroidRuntimeSettings.AndroidRuntimeSettings]
 PackageName=com.tide.game
