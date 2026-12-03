@@ -224,6 +224,9 @@ GPT** model ids, **Google Antigravity / Gemini** model ids) out of game content 
   fall within an hour of its first prompt and its last reply; a game whose sessions break any of this is rejected,
   because the sessions are the record of how the game was made and a gap in them is work nobody can see. A side session
   that changed nothing is left out with the packager's option to exclude sessions, never shipped in part.
+- **Do the work through recorded tool calls.** Every change and every commit is made by a tool call the hooks record:
+  a session that goes on with prompts and replies for over an hour, with commits made between them and no tool call
+  recorded, is rejected, because the tool calls are how anyone can see how each commit was made.
 
 ## Replay-friendly work
 
