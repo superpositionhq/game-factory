@@ -156,6 +156,10 @@ A task is **VALID** when all of this holds:
 - with a reference: the reference builds, boots (every `boot` check) and passes every **required** check the
   checker runs: probes, `log_absent` and `file_exists` (the cloud's oracle must pass every required check);
 - no probe is uncalibrated, on either side, `required` or not (Thresholds, above);
+- no required probe's threshold relative to the start (`calibrate`, `start_times`, `start_plus`) sits between a
+  start and a reference that measure under 0.1% apart: a correct build lands on either side of such a line by the
+  engine's noise (`fragile line`, below). A line clearly between the two sides is fair with no number in the
+  instruction;
 - the start fails every required probe outside `still_works` (or doesn't build by design): each is one issue of the
   thread, and one the start already passes rewards no work (local only: the cloud needs the start to fail one of
   them; every one is the owner's rule for a task, write-tasks section 5). A required check of `"weight": 0` rewards nothing, so the
@@ -373,6 +377,11 @@ Every package carries `Checks/`: the Lab's dataset check reads the folder, and t
   (`/Game/Maps/L_Arena?Scenario=2`) and `args` (`-Scenario=2`), and the inputs that trigger the bug.
 - The measure is the wrong one: compare the start's and the reference's `probe.json` samples for the field you read
   and pick one that differs.
+
+**`fragile line in X: the start measures S and the reference R, under 0.1% apart, ...`.** A required probe whose
+threshold is relative to the start reads almost the same on both sides, so its line sits inside the engine's own
+noise and a correct build can fail it. Measure something the change moves clearly (a different field, window or
+play), or state the number in the instruction and use it as a literal.
 
 **`calibration impossible in X: ... the start and the reference both measure X`** (the check's row says
 `uncalibrated: ...`). The measures are equal on both sides, so there is nothing to put a threshold between: the probe
