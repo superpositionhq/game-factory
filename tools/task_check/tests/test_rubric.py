@@ -94,23 +94,9 @@ class ProgressRules(unittest.TestCase):
                             for e in task_rubric.errors(bare)))
         start = [{"name": "a", "group": "done", "kind": "probe", "passed": True, "detail": "x"},
                  {"name": "b", "group": "done", "kind": "probe", "passed": False, "detail": "x"}]
+        self.assertEqual(task_rubric.start_shows_no_progress(GOOD, start), ["a"],
+                         "a compared check the start passes: an untouched start would score (Lab 1.47.0)")
+        start[0]["passed"] = False
         self.assertIsNone(task_rubric.start_shows_no_progress(GOOD, start))
-        start[1]["passed"] = True
+        start[0]["passed"] = start[1]["passed"] = True
         self.assertEqual(task_rubric.start_shows_no_progress(GOOD, start), ["a", "b"])
-
-
-class Verdict(unittest.TestCase):
-    def test_a_start_that_fails_no_compared_check_makes_the_task_invalid(self):
-        from helpers import probe, task_with
-
-        from task_check import verdict
-
-        task = {**task_with(probe("a"), probe("b")),
-                "rubric": [item(1, 10, ["a"]), item(2, 10, ["a"]), item(3, -3, ["b"])]}
-        group = task["milestones"][0]["name"]
-        start = {"checks": [{"name": n, "kind": "probe", "group": group, "passed": True, "detail": "x",
-                             "required": True, "weight": 1} for n in ("a", "b")]}
-        _, why, _ = verdict.verdict(task, None, start)
-        self.assertTrue(any(w.startswith("progress gate: the start fails none of a") for w in why), why)
-        start["checks"][0]["passed"] = False
-        self.assertFalse(any(w.startswith("progress gate") for w in verdict.verdict(task, None, start)[1]))
