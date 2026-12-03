@@ -62,6 +62,9 @@ def needs(measure):
     if probe == "audio":
         return [{"kind": "audio", "select": measure["select"]}]
     if probe == "ui":
+        if field == "shows_count":  # (Lab game grader 1.46.0) the text shown, and each select's actors in the samples
+            return [{"kind": "ui", "select": measure["select"], "fields": ["text"]},
+                    *({"kind": "actors", "select": s, "fields": []} for s in measure["count_of"])]
         fields = UI_SIGNED if field in UI_WHOLE else [] if field == "count" else [field]
         return [{"kind": "ui", "select": measure["select"], "fields": list(fields)}]
     if probe == "ground":
@@ -609,6 +612,35 @@ def point_at(point, t, probe):
     return [a + b for a, b in zip(xyz, point["offset"], strict=True)]
 
 
+def shown_numbers(rows):
+    """Every whole number the text elements `rows` show (a number's group commas read, its decimals left out)."""
+    out = set()
+    for r in rows:
+        text = r.get("text") if r.get("kind") == "text" else None
+        for m in NUMBER.finditer(text if isinstance(text, str) else ""):
+            out.add(int(m.group(2).replace(",", "")))
+    return out
+
+
+def shows_count(measure, probe):
+    """[(t, 1, 0 or None)] of a ui `shows_count` (the Lab's game grader 1.46.0): whether, in each sample, the select's
+    text elements show each `count_of` select's number of actors in that same sample, within `tolerance`, as a number
+    in any format; None when no frame was drawn after the sample or an actors sample is missing."""
+    ui_query, *counted = needs(measure)
+    texts = _samples(probe, query_id(ui_query))
+    counts = [{round(s["t"], 3): s for s in _samples(probe, query_id(q))} for q in counted]
+    slack, out = measure.get("tolerance") or 0, []
+    for s in texts:
+        matched = [c.get(round(s["t"], 3)) for c in counts]
+        if not isinstance(s.get("rows"), list) or any(m is None for m in matched):
+            out.append((s["t"], None))
+            continue
+        shown = shown_numbers([r for r in s["rows"] if isinstance(r, dict)])
+        wanted = [selected_count(m, len([r for r in m.get("rows") or [] if isinstance(r, dict)])) for m in matched]
+        out.append((s["t"], 1.0 if all(any(abs(n - w) <= slack for n in shown) for w in wanted) else 0.0))
+    return out
+
+
 def series(measure, probe):
     """[(t, value or None)] of a runtime measure, one per sample of its play."""
     probe_kind, field = measure["probe"], measure["field"]
@@ -646,6 +678,8 @@ def series(measure, probe):
         return out
     if probe_kind == "spawns" and (measure.get("near") is not None or field == "salvos"):
         return _placed_spawns(measure, probe)
+    if probe_kind == "ui" and field == "shows_count":
+        return shows_count(measure, probe)
     (query,) = needs(measure)[:1]
     samples = _samples(probe, query_id(query))
     if probe_kind in ("actors", "widgets", "components", "ui"):

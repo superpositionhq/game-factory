@@ -1266,3 +1266,8 @@ a run on an invalid task is void.
   only the widget it names.
 - **Brightness on screen goes through calibration.** A `screen` threshold is always calibrated between the start and
   the fix (or relative to the start), and its window starts after auto-exposure settles.
+
+`shows_count` (Lab game grader 1.46.0), with `count_of` (one to four actor selects) and an optional `tolerance` (0 to
+5): 1 in a sample whose text the select picks shows, as a number anywhere in a text (any format), how many actors each
+select matches in that same sample; else 0. Read with `agg` mean against a calibrated threshold: the share of a fight
+the UI keeps up with the world ("the screen shows how many fighters each side has").

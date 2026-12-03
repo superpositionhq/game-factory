@@ -5923,7 +5923,8 @@
             "h",
             "signature",
             "number",
-            "clock"
+            "clock",
+            "shows_count"
           ],
           "title": "Field",
           "type": "string"
@@ -6046,6 +6047,37 @@
           ],
           "default": null,
           "title": "Join"
+        },
+        "count_of": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Select"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Of"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
         }
       },
       "required": [

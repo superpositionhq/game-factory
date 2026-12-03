@@ -1462,6 +1462,10 @@ def measure_shape_errors(n, measure):
             errs.append(f'check {n}: a ui signature is read with `agg` changes, any, all or count')
         if measure.get('join') is not None and measure.get('field') != 'text':
             errs.append(f"check {n}: a ui measure's `join` joins text elements: its field is text")
+        if (measure.get('field') == 'shows_count') != (measure.get('count_of') is not None):  # (Lab game grader 1.46.0)
+            errs.append(f'check {n}: a ui measure takes `count_of` exactly when its field is shows_count')
+        if measure.get('tolerance') is not None and measure.get('field') != 'shows_count':
+            errs.append(f"check {n}: a ui measure's `tolerance` is a shows_count's")
         for pattern in (measure.get('match'), sel.get('text')):
             try:
                 re.compile(pattern) if isinstance(pattern, str) else None
