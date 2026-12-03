@@ -1057,6 +1057,29 @@ class OutcomeReadings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "joins text elements"):
             task_with(probe(measure={"probe": "ui", "field": "number", "join": "line"}))
 
+    def test_ui_text_in_a_rect_matches_its_elements_joined_in_reading_order(self):
+        """Lab game grader 1.49.0: a ui text measure whose select has a rect also matches the text elements inside it
+        joined in reading order when no element alone matches; nothing outside the rect is joined."""
+        def label(text, x, y):
+            return {"text": text, "x": x, "y": y, "w": 0.06, "h": 0.03, "kind": "text"}
+
+        split = [label("1200", 0.12, 0.05), label("ADA", 0.04, 0.05)]
+        self.assertEqual(self.shown("text", [split], match="^ADA 1200$", of="any"), 1, "two labels, left to right")
+        self.assertEqual(self.shown("text", [split], match="^ADA 1200$"), 1, "read as one element that matched")
+        stacked = [label("1200", 0.04, 0.08), label("ADA", 0.04, 0.04)]
+        self.assertEqual(self.shown("text", [stacked], match=r"ADA\W+1200", of="any"), 1, "top to bottom")
+        self.assertEqual(self.shown("text", [stacked], match="^1200 ADA$", of="any"), 0, "only in reading order")
+        outside = [label("ADA", 0.04, 0.05), label("1200", 0.5, 0.05)]  # READOUT ends at x 0.3
+        self.assertEqual(self.shown("text", [outside], match="ADA 1200", of="any"), 0, "outside the rect: not joined")
+        whole = [label("ADA 1200", 0.04, 0.05), label("ADA", 0.04, 0.09), label("1200", 0.12, 0.09)]
+        self.assertEqual(self.shown("text", [whole], match="1200"), 2, "an element alone matched: as before")
+        straddling = [label("ADA", 0.04, 0.05), label("1200", 0.27, 0.05)]  # its right edge past x 0.3
+        self.assertEqual(self.shown("text", [straddling], match="ADA 1200", of="any"), 0, "only wholly inside")
+        hidden = [label("ADA", 0.04, 0.05), {**label("1200", 0.12, 0.05), "w": 0.0, "h": 0.0}]
+        self.assertEqual(self.shown("text", [hidden], match="ADA 1200", of="any"), 0, "a sizeless label: not joined")
+        (query,) = probes.needs(m(probe="ui", select={"kind": "text", "rect": READOUT}, field="text", match="x"))
+        self.assertEqual(sorted(query["fields"]), ["h", "text", "w", "x", "y"], "the query asks where each label is")
+
     def test_ui_number_tells_which_way_it_moved(self):
         scores = [number_rows(f"SCORE {v}") for v in (0, 0, 10, 25, 25, 0, 5)] + [None]
         self.assertEqual(self.shown("number", scores, agg="rises"), 3)

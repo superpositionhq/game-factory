@@ -65,7 +65,7 @@ def needs(measure):
         if field == "shows_count":  # (Lab game grader 1.46.0) the text shown, and each select's actors in the samples
             return [{"kind": "ui", "select": measure["select"], "fields": ["text"]},
                     *({"kind": "actors", "select": s, "fields": []} for s in measure["count_of"])]
-        fields = UI_SIGNED if field in UI_WHOLE else [] if field == "count" else [field]
+        fields = UI_SIGNED if field in UI_WHOLE or ui_joins_rect(measure) else [] if field == "count" else [field]
         return [{"kind": "ui", "select": measure["select"], "fields": list(fields)}]
     if probe == "ground":
         place = {"xy": measure["xy"]} if measure["xy"] is not None else {"box": measure["box"], "grid": measure["grid"]}
@@ -352,6 +352,34 @@ def ui_lines(rows):
                 continue
         lines.append([r])
     return [" ".join(r["text"] for r in sorted(line, key=lambda r: at(r, "x"))) for line in lines]
+
+
+def ui_joins_rect(measure):
+    """Whether a ui measure is a `text` one whose select has a `rect`, without `join` (ui_rect_text): its query also
+    asks each element's rectangle (UI_SIGNED), to place it in the rect and in reading order (Lab game grader 1.49.0)."""
+    return measure.get("field") == "text" and (measure.get("select") or {}).get("rect") is not None and \
+        measure.get("join") is None
+
+
+def ui_rect_text(rows, measure):
+    """Whether a ui measure of `text` whose select has a `rect` matches the text elements wholly inside that rect
+    joined in reading order (ui_text), when no element alone matched: a name and a number a game draws as two labels
+    ("ADA" over "1200") read as one text ("ADA 1200"). Only what is drawn is a row (the plugin leaves out a hidden or
+    collapsed widget, one at render opacity 0 and everything under it, and text drawn with no alpha); an element with
+    no size, no rectangle, or reaching outside the rect is never joined; a select without a rect joins nothing (Lab
+    game grader 1.49.0)."""
+    if not ui_joins_rect(measure):
+        return False
+    x0, y0, x1, y1 = (float(v) for v in measure["select"]["rect"])
+
+    def whole(r):
+        x, y, w, h = (r.get(k) for k in ("x", "y", "w", "h"))
+        return all(_count(v) for v in (x, y, w, h)) and w > 0 and h > 0 and \
+            x0 <= x and x + w <= x1 and y0 <= y and y + h <= y1
+
+    inside = [r for r in rows if whole(r)]
+    joined = ui_text(inside)
+    return bool(joined) and re.search(measure["match"], joined) is not None
 
 
 def ui_number(text):
@@ -707,8 +735,10 @@ def series(measure, probe):
             elif whole is not ROWS:
                 out.append((s["t"], whole))
             else:
-                out.append((s["t"], combine([angled(measure, number(field_of(r, field), measure.get("match")))
-                                             for r in rows], measure["of"])))
+                values = [angled(measure, number(field_of(r, field), measure.get("match"))) for r in rows]
+                if probe_kind == "ui" and field == "text" and not any(values) and ui_rect_text(rows, measure):
+                    values = [1.0]  # (Lab game grader 1.49.0) the rect's text, its elements joined, as one element
+                out.append((s["t"], combine(values, measure["of"])))
         return out
     values = [(s["t"], s.get("value") if isinstance(s.get("value"), dict) else {}) for s in samples]
     if probe_kind == "heard":
