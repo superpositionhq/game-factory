@@ -354,6 +354,25 @@ def ui_lines(rows):
     return [" ".join(r["text"] for r in sorted(line, key=lambda r: at(r, "x"))) for line in lines]
 
 
+def ui_rect_text(rows, measure):
+    """Whether a ui measure of `text` whose select has a `rect` matches the text elements inside that rect (their
+    centres) joined in reading order (ui_text), when no element alone matched: a name and a number a game draws as
+    two labels ("ADA" over "1200") read as one text ("ADA 1200"). An element outside the rect is never joined; a select
+    without a rect joins nothing (Lab game grader 1.49.0)."""
+    rect = (measure.get("select") or {}).get("rect")
+    if rect is None:
+        return False
+
+    def at(r, key):
+        v = r.get(key)
+        return float(v) if _count(v) else 0.0
+
+    x0, y0, x1, y1 = (float(v) for v in rect)
+    inside = [r for r in rows if x0 <= at(r, "x") + at(r, "w") / 2 <= x1 and y0 <= at(r, "y") + at(r, "h") / 2 <= y1]
+    joined = ui_text(inside)
+    return bool(joined) and re.search(measure["match"], joined) is not None
+
+
 def ui_number(text):
     """The first number in `text`: digits with a decimal point and comma thousands (1,234 is 1234), negative when a
     minus sign stands before it after no letter or digit (a dash between two numbers is not a sign); None if none."""
@@ -707,8 +726,10 @@ def series(measure, probe):
             elif whole is not ROWS:
                 out.append((s["t"], whole))
             else:
-                out.append((s["t"], combine([angled(measure, number(field_of(r, field), measure.get("match")))
-                                             for r in rows], measure["of"])))
+                values = [angled(measure, number(field_of(r, field), measure.get("match"))) for r in rows]
+                if probe_kind == "ui" and field == "text" and not any(values) and ui_rect_text(rows, measure):
+                    values = [1.0]  # (Lab game grader 1.49.0) the rect's text, its elements joined, as one element
+                out.append((s["t"], combine(values, measure["of"])))
         return out
     values = [(s["t"], s.get("value") if isinstance(s.get("value"), dict) else {}) for s in samples]
     if probe_kind == "heard":

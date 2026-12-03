@@ -834,6 +834,11 @@ a widget's own state (a progress bar's percent, a brush).
   element: top to bottom, each line's elements left to right joined with one space, so `"match": "^GUN 260$"` passes
   on the two labels. `of` combines the lines; put a `rect` on the `select` around the panel so a line takes only its
   labels.
+- Words split across labels inside a `rect` (a name over its score, `ADA` and `1200`): without `join`, a `text`
+  measure whose `select` has a `rect` (Lab game grader 1.49.0) also matches the text elements inside the rect joined
+  in reading order (top to bottom, then left to right, one space) when no element alone matches, read as one element
+  that matched, so `"match": "^ADA 1200$"` passes on the two labels. Nothing outside the rect is joined: draw the
+  rect around the one panel.
 - Whether a readout updates, however it is drawn: `"field": "signature"` is one value a sample for everything the
   `select` picks: each element's `kind`, `text` and rectangle (`x`, `y`, `w`, `h` rounded to 0.002 of the viewport),
   taken as a set, and how many matched. It is 0 when the select picks nothing, otherwise a number that means nothing
