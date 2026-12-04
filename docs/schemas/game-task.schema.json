@@ -1,5 +1,5 @@
 {
-  "$comment": "game-factory's task format, GameTask (game-task/1): one task a game ships with, on its orphan tasks branch (Tasks/<name>.json) and, split into the agent's and the grader's parts, in its dataset. The deterministic `probe` check kind is described for task authors in docs/task-probes.md, and every task is seeded; a build check's `fails_at_start` marks a start that doesn't compile. tools/validate-game.py checks every task in a game repo's tasks branch and in a dataset against this schema and the rules it cannot express. Since 2026-11-11 (Lab game grader 1.5.0) a task play may turn the mouse wheel (`wheel`), move the mouse (`move`) and stage a contact (`pin`, `damage`, `set`); an actor select may filter by a reflected property (`where`) or leave the player out (`player` false); a probe may read the world's lowest time dilation and pause (`world`), an actor's short stops, montage, damage taken and AI focus (`frozen`, `montage`, `damage_taken`, `focus_player`), and the sounds that start (`started`, `started_audible`, `sounds`, `repeats`, a select `near` a point). Since 2026-11-12 (Lab game grader 1.7.0) a task play may name the task plays that run before it on the same side (`after`), for a play that reads what another writes. Since 2026-11-12 (Lab game grader 1.8.0) a task play may send touches (`tap`, `drag`: a finger down at a point of the screen or a widget's centre, held, moved, several fingers at once), and a probe may read what the renderer drew (`render`: draw calls, triangles, texture memory). A code judge may name the files its question is about (`focus`), as the Lab's grader takes it. Since 2026-11-16 a widgets select matches only the widgets drawn unless it says `visible` false (Lab game grader 1.9.0; before, a select without `visible` matched them drawn or not), and a task play may continue another task play's session (`continues`, Lab game grader 1.10.0), for a play that reads what the game kept across a quit and a relaunch. Since 2026-11-17 (Lab game grader 1.13.0) a probe may read text from a named shot of its own task play by the visual checks' model (`seen`: `shot`, a name or a list of 2 to 4, `rect`, `read` text, number or clock, `match`, `agg`); it is a visual check, counted and switched with the judges. Since 2026-11-18 (Lab game grader 1.14.0) a click may name its button by the on-screen text as shown, spaces and punctuation included, and may be `optional` (no miss when no button matches it) or `disabled` (landed when its button is shown but disabled); a task play may be `fresh` (the game's save state cleared before it, never with `after` or `continues`); and a matched actor's or component's extent the plugin writes null reads 0. Since 2026-11-18 (Lab game grader 1.15.0) a sampled measure may say `since`, an event (`measure`, one sample of a measure the play samples; a literal `expect`; an optional `within` in seconds): its `window` and `at` count from the first sample at which the event holds, with neither the samples from it on are read, and a measure whose event never comes has no value (\"its event never happened\"). Since 2026-11-19 (Lab game grader 1.18.0) a task play may last up to 1200 s (every time in one too); a click no button takes is made on its text as shown, when exactly one place on screen reads it (a UMG or Slate text, the HUD's canvas text, a widget's own paint, or pieces side by side on one line); a task play may be `attended` (launched without -unattended); an audio start's place is also read from its playing recordings, so `near` finds a sound played at a location; and the audio field `waves` counts the different recordings the selected starts played. Since 2026-11-19 (Lab game grader 1.21.0) a task play that continues a session may have its sessions played on the start (`first_on_start`: it starts from the save the game as the task began left, for an ask about older saves), and a task play may find the game's save files `unreadable` (overwritten with bytes that are no save) or `unwritable` (the save folder read-only for the play, so every save the game tries fails) with `saves`. Since 2026-11-19 (Lab game grader 1.23.0) a build check may set `shadow_errors`: every build of the task is made with -ShadowVariableErrors, for a task whose reported compile error is a shadowing one. Since 2026-11-19 (Lab game grader 1.24.0) a probe may read what the game wrote under the project's Saved during a task play (`files`: a glob's files counted, written, their bytes, text lines matching a pattern, a number from them, pictures), and a task play's args may name a folder under the copy's Saved as {saved}. Since 2026-11-19 (Lab game grader 1.28.0) a count, any, all or sum of actors or components matching nothing reads 0; a widgets select's `text` keeps UMG widgets by their own text; a measure with `to_angle` may be `signed` (its signed distance to it, -180 to 180); and a spawns measure may keep the actors spawned `near` a point and read their `salvos`. Since 2026-12-03 (Lab game grader 1.44.0) a ui measure of `text` may `join` `line`: each line of the text elements it picks is matched, left to right with one space, so a name and a number drawn as two labels side by side read as one text. Since 2026-12-03 (Lab game grader 1.49.0) a ui measure of `text` whose select has a `rect` also matches the text elements inside that rect joined in reading order (top to bottom, then left to right) when no element alone matches; nothing outside the rect is joined. Since 2026-12-03 (Lab game grader 1.50.0) an actor select's `near` may be a list of 2 to 8 nears: an actor near any one of them matches, counted once however many it is near (a map as saved still takes one fixed point). Since 2026-12-03 (Lab game grader 1.50.3) a tap or a drag on a widget may be `optional` (no miss when no widget matches it) or `disabled` (landed when its button is shown but disabled), as a click may; an unmarked one misses as before. A UMG button is also found by its own caption (a whole caption, then its first line).",
+  "$comment": "game-factory's task format, GameTask (game-task/1): one task a game ships with, on its orphan tasks branch (Tasks/<name>.json) and, split into the agent's and the grader's parts, in its dataset. The deterministic `probe` check kind is described for task authors in docs/task-probes.md, and every task is seeded; a build check's `fails_at_start` marks a start that doesn't compile. tools/validate-game.py checks every task in a game repo's tasks branch and in a dataset against this schema and the rules it cannot express. Since 2026-11-11 (Lab game grader 1.5.0) a task play may turn the mouse wheel (`wheel`), move the mouse (`move`) and stage a contact (`pin`, `damage`, `set`); an actor select may filter by a reflected property (`where`) or leave the player out (`player` false); a probe may read the world's lowest time dilation and pause (`world`), an actor's short stops, montage, damage taken and AI focus (`frozen`, `montage`, `damage_taken`, `focus_player`), and the sounds that start (`started`, `started_audible`, `sounds`, `repeats`, a select `near` a point). Since 2026-11-12 (Lab game grader 1.7.0) a task play may name the task plays that run before it on the same side (`after`), for a play that reads what another writes. Since 2026-11-12 (Lab game grader 1.8.0) a task play may send touches (`tap`, `drag`: a finger down at a point of the screen or a widget's centre, held, moved, several fingers at once), and a probe may read what the renderer drew (`render`: draw calls, triangles, texture memory). A code judge may name the files its question is about (`focus`), as the Lab's grader takes it. Since 2026-11-16 a widgets select matches only the widgets drawn unless it says `visible` false (Lab game grader 1.9.0; before, a select without `visible` matched them drawn or not), and a task play may continue another task play's session (`continues`, Lab game grader 1.10.0), for a play that reads what the game kept across a quit and a relaunch. Since 2026-11-17 (Lab game grader 1.13.0) a probe may read text from a named shot of its own task play by the visual checks' model (`seen`: `shot`, a name or a list of 2 to 4, `rect`, `read` text, number or clock, `match`, `agg`); it is a visual check, counted and switched with the judges. Since 2026-11-18 (Lab game grader 1.14.0) a click may name its button by the on-screen text as shown, spaces and punctuation included, and may be `optional` (no miss when no button matches it) or `disabled` (landed when its button is shown but disabled); a task play may be `fresh` (the game's save state cleared before it, never with `after` or `continues`); and a matched actor's or component's extent the plugin writes null reads 0. Since 2026-11-18 (Lab game grader 1.15.0) a sampled measure may say `since`, an event (`measure`, one sample of a measure the play samples; a literal `expect`; an optional `within` in seconds): its `window` and `at` count from the first sample at which the event holds, with neither the samples from it on are read, and a measure whose event never comes has no value (\"its event never happened\"). Since 2026-11-19 (Lab game grader 1.18.0) a task play may last up to 1200 s (every time in one too); a click no button takes is made on its text as shown, when exactly one place on screen reads it (a UMG or Slate text, the HUD's canvas text, a widget's own paint, or pieces side by side on one line); a task play may be `attended` (launched without -unattended); an audio start's place is also read from its playing recordings, so `near` finds a sound played at a location; and the audio field `waves` counts the different recordings the selected starts played. Since 2026-11-19 (Lab game grader 1.21.0) a task play that continues a session may have its sessions played on the start (`first_on_start`: it starts from the save the game as the task began left, for an ask about older saves), and a task play may find the game's save files `unreadable` (overwritten with bytes that are no save) or `unwritable` (the save folder read-only for the play, so every save the game tries fails) with `saves`. Since 2026-11-19 (Lab game grader 1.23.0) a build check may set `shadow_errors`: every build of the task is made with -ShadowVariableErrors, for a task whose reported compile error is a shadowing one. Since 2026-11-19 (Lab game grader 1.24.0) a probe may read what the game wrote under the project's Saved during a task play (`files`: a glob's files counted, written, their bytes, text lines matching a pattern, a number from them, pictures), and a task play's args may name a folder under the copy's Saved as {saved}. Since 2026-11-19 (Lab game grader 1.28.0) a count, any, all or sum of actors or components matching nothing reads 0; a widgets select's `text` keeps UMG widgets by their own text; a measure with `to_angle` may be `signed` (its signed distance to it, -180 to 180); and a spawns measure may keep the actors spawned `near` a point and read their `salvos`. Since 2026-12-03 (Lab game grader 1.44.0) a ui measure of `text` may `join` `line`: each line of the text elements it picks is matched, left to right with one space, so a name and a number drawn as two labels side by side read as one text. Since 2026-12-03 (Lab game grader 1.49.0) a ui measure of `text` whose select has a `rect` also matches the text elements inside that rect joined in reading order (top to bottom, then left to right) when no element alone matches; nothing outside the rect is joined. Since 2026-12-03 (Lab game grader 1.50.0) an actor select's `near` may be a list of 2 to 8 nears: an actor near any one of them matches, counted once however many it is near (a map as saved still takes one fixed point). Since 2026-12-03 (Lab game grader 1.50.3) a tap or a drag on a widget may be `optional` (no miss when no widget matches it) or `disabled` (landed when its button is shown but disabled), as a click may; an unmarked one misses as before. A UMG button is also found by its own caption (a whole caption, then its first line). Since 2026-12-04 (Lab game grader 1.51.0) a probe check may name a `given` (a measure of the same play meeting a literal): when the play does not establish it, the check reads nothing and fails \"not established: ...\", never a pass; and a probe may read the crosshair's line of sight against the weapons a select picks (`aim`: `in_arc`, a target on it inside a gun's side arc within `reach` and `rise`; `out_of_arc`, nothing it meets inside any gun's side arc; `on_target`, a target on it within reach).",
   "$defs": {
     "ActionsJudge": {
       "additionalProperties": false,
@@ -1983,7 +1983,8 @@
               "widgets": "#/$defs/WidgetsMeasure",
               "world": "#/$defs/WorldMeasure",
               "heard": "#/$defs/HeardMeasure",
-              "ended": "#/$defs/EndedMeasure"
+              "ended": "#/$defs/EndedMeasure",
+              "aim": "#/$defs/AimMeasure"
             },
             "propertyName": "probe"
           },
@@ -2059,6 +2060,9 @@
             },
             {
               "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/AimMeasure"
             }
           ],
           "title": "Measure"
@@ -4405,7 +4409,8 @@
               "widgets": "#/$defs/WidgetsMeasure",
               "world": "#/$defs/WorldMeasure",
               "heard": "#/$defs/HeardMeasure",
-              "ended": "#/$defs/EndedMeasure"
+              "ended": "#/$defs/EndedMeasure",
+              "aim": "#/$defs/AimMeasure"
             },
             "propertyName": "probe"
           },
@@ -4484,6 +4489,9 @@
             },
             {
               "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/AimMeasure"
             }
           ],
           "title": "Measure"
@@ -4528,6 +4536,17 @@
           "minimum": 0,
           "title": "Weight",
           "type": "integer"
+        },
+        "given": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Given"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -6821,6 +6840,349 @@
         "point"
       ],
       "title": "PointAt",
+      "type": "object"
+    },
+    "AimMeasure": {
+      "additionalProperties": false,
+      "description": "(1.51.0) Where the crosshair's line of sight (the camera's centre line, from the play's camera rows) lies against\nthe weapons `guns` selects (their x, y, z and yaw, the wagon's heading), each sample: 1 or 0. `in_arc`: an actor\n`target` selects stands on the line of sight (its foot within `hit` cm of it, in front of the camera, no more than\n1 m below the lowest gun: above the ground, so the line of sight meets it before the ground) and, seen\nfrom one of the guns, bears within `beam` degrees of square to the gun's heading on either side (a side arc, its\nmiddle), `reach` [near, far] cm away across the ground, no higher above the gun than `rise` degrees. `out_of_arc`:\nevery point of the line of sight, out to 400 m or until it is 3 m below the lowest gun, is either straight above or\nbelow a gun (within 1 m across the ground), more than 45 degrees above it, or bears at least `clear` degrees off\nsquare to its heading, for every gun: whatever the line of sight meets first lies clearly outside every side arc.\n`on_target`: a target stands on the line of sight (as for in_arc) within `reach` of one of the guns. `block`: actors\n(the player's own train) the line of sight must not pass through on its way to the target, each taken as the box\nof its extents standing on its place; a target behind one is not on the line of sight. A sample with no camera row\nor no gun reads nothing.",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "beam": {
+          "default": 35.0,
+          "exclusiveMinimum": 0,
+          "maximum": 90,
+          "title": "Beam",
+          "type": "number"
+        },
+        "block": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Select"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clear": {
+          "default": 50.0,
+          "exclusiveMinimum": 0,
+          "maximum": 90,
+          "title": "Clear",
+          "type": "number"
+        },
+        "field": {
+          "enum": [
+            "in_arc",
+            "out_of_arc",
+            "on_target"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "guns": {
+          "$ref": "#/$defs/Select"
+        },
+        "hit": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "maximum": 2000,
+          "title": "Hit",
+          "type": "number"
+        },
+        "probe": {
+          "const": "aim",
+          "title": "Probe",
+          "type": "string"
+        },
+        "reach": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Reach",
+          "type": "array"
+        },
+        "rise": {
+          "default": 10.0,
+          "maximum": 89,
+          "minimum": 0,
+          "title": "Rise",
+          "type": "number"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Select"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "field",
+        "guns"
+      ],
+      "title": "AimMeasure",
+      "type": "object"
+    },
+    "Given": {
+      "additionalProperties": false,
+      "description": "(1.51.0) What a probe check's play must establish before its measure says anything: `measure`, of the same play\n(a runtime measure, with its own window and agg), meets `expect`, a literal. When it doesn't, or reads nothing, the\ncheck reads nothing and fails \"not established: <describe>\" (never a pass).",
+      "properties": {
+        "describe": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Describe",
+          "type": "string"
+        },
+        "expect": {
+          "$ref": "#/$defs/Value"
+        },
+        "measure": {
+          "discriminator": {
+            "mapping": {
+              "actors": "#/$defs/ActorsMeasure",
+              "aim": "#/$defs/AimMeasure",
+              "asset": "#/$defs/AssetMeasure",
+              "audio": "#/$defs/AudioMeasure",
+              "camera": "#/$defs/CameraMeasure",
+              "components": "#/$defs/ComponentsMeasure",
+              "drawn": "#/$defs/DrawnMeasure",
+              "ended": "#/$defs/EndedMeasure",
+              "files": "#/$defs/FilesMeasure",
+              "grading": "#/$defs/GradingMeasure",
+              "ground": "#/$defs/GroundMeasure",
+              "heard": "#/$defs/HeardMeasure",
+              "light": "#/$defs/LightMeasure",
+              "log": "#/$defs/LogMeasure",
+              "nav": "#/$defs/NavMeasure",
+              "pad": "#/$defs/PadMeasure",
+              "pawn": "#/$defs/PawnMeasure",
+              "pieces": "#/$defs/PiecesMeasure",
+              "render": "#/$defs/RenderMeasure",
+              "screen": "#/$defs/ScreenMeasure",
+              "seen": "#/$defs/SeenMeasure",
+              "spawns": "#/$defs/SpawnsMeasure",
+              "ui": "#/$defs/UiMeasure",
+              "widgets": "#/$defs/WidgetsMeasure",
+              "world": "#/$defs/WorldMeasure"
+            },
+            "propertyName": "probe"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/CameraMeasure"
+            },
+            {
+              "$ref": "#/$defs/ActorsMeasure"
+            },
+            {
+              "$ref": "#/$defs/WidgetsMeasure"
+            },
+            {
+              "$ref": "#/$defs/ComponentsMeasure"
+            },
+            {
+              "$ref": "#/$defs/PiecesMeasure"
+            },
+            {
+              "$ref": "#/$defs/ScreenMeasure"
+            },
+            {
+              "$ref": "#/$defs/LightMeasure"
+            },
+            {
+              "$ref": "#/$defs/GradingMeasure"
+            },
+            {
+              "$ref": "#/$defs/SpawnsMeasure"
+            },
+            {
+              "$ref": "#/$defs/LogMeasure"
+            },
+            {
+              "$ref": "#/$defs/AssetMeasure"
+            },
+            {
+              "$ref": "#/$defs/AudioMeasure"
+            },
+            {
+              "$ref": "#/$defs/GroundMeasure"
+            },
+            {
+              "$ref": "#/$defs/UiMeasure"
+            },
+            {
+              "$ref": "#/$defs/DrawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/WorldMeasure"
+            },
+            {
+              "$ref": "#/$defs/RenderMeasure"
+            },
+            {
+              "$ref": "#/$defs/PadMeasure"
+            },
+            {
+              "$ref": "#/$defs/NavMeasure"
+            },
+            {
+              "$ref": "#/$defs/SeenMeasure"
+            },
+            {
+              "$ref": "#/$defs/FilesMeasure"
+            },
+            {
+              "$ref": "#/$defs/HeardMeasure"
+            },
+            {
+              "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/AimMeasure"
+            }
+          ],
+          "title": "Measure"
+        }
+      },
+      "required": [
+        "describe",
+        "measure",
+        "expect"
+      ],
+      "title": "Given",
       "type": "object"
     }
   },

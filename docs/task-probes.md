@@ -48,6 +48,12 @@ Words used here:
 - `play`: where the measurement is taken (section 1.1).
 - `measure`: what to measure (section 2). Every measure reduces to **one number** (booleans are 0/1).
 - `expect`: the threshold that number is compared with (section 1.2).
+- `given` (optional, Lab game grader 1.51.0): what the play must establish before the measure says anything, as
+  `{"describe": ..., "measure": ..., "expect": {"op": ..., "value": ...}}`: a measure of the same play (one a play
+  samples, never an asset, files, seen or trace measure) meeting a literal. When it reads nothing or misses its
+  expect, the check reads nothing and fails "not established: <describe>", never a pass. Use it when the play can miss
+  the situation the check is about (the target never came into view, the store never ran low), so a play that never
+  set it up does not read as the game's failure or, worse, as a pass of a "must not happen" check.
 
 ### 1.1 Plays
 
@@ -1287,3 +1293,27 @@ a run on an invalid task is void.
 5): 1 in a sample whose text the select picks shows, as a number anywhere in a text (any format), how many actors each
 select matches in that same sample; else 0. Read with `agg` mean against a calibrated threshold: the share of a fight
 the UI keeps up with the world ("the screen shows how many fighters each side has").
+
+### 2.23 `aim`: the crosshair's line of sight against the weapons (Lab game grader 1.51.0)
+
+```json
+{"probe": "aim", "field": "in_arc", "guns": {"class": "GunWagon"}, "target": {"class": "GunTower"},
+ "window": [4, 30], "agg": "max"}
+```
+
+The line of sight is the camera's centre line (the crosshair in the middle of the screen), read at every camera row
+of the play against the weapons `guns` selects (each one's place and heading, its yaw). Each sample reads 1 or 0:
+
+- `in_arc`: an actor `target` selects stands on the line of sight (its foot within `hit` cm of it, in front of the
+  camera, no more than 1 m below the lowest gun) and, seen from one of the guns, bears within `beam` degrees of square
+  to the gun's heading on either side, `reach` [near, far] cm away across the ground, no higher above the gun than
+  `rise` degrees.
+- `out_of_arc`: every point of the line of sight, out to 400 m or until it is 3 m below the lowest gun, is straight
+  above or below a gun, more than 45 degrees above it, or at least `clear` degrees off square to its heading, for
+  every gun: whatever the crosshair points at lies clearly outside every side arc. Takes no `target`.
+- `on_target`: a target stands on the line of sight within `reach` of one of the guns.
+
+Defaults: `beam` 35, `clear` 50, `reach` [800, 9000], `rise` 10, `hit` 300. `block` (optional): actors the line of
+sight must not pass through on its way to the target (the player's own train), each taken as the box of its extents.
+A sample with no gun reads nothing. A `since` event on an aim measure that never comes reads "not established".
+

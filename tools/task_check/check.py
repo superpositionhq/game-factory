@@ -476,6 +476,12 @@ class Side:
             return None, carried
         if measure["probe"] == "files":  # what the game wrote under Saved, listed when the play ended
             return probes.files_value(measure, p.game_files)
+        given = check.get("given")  # (Lab game grader 1.51.0) what the play must establish before the measure says anything
+        if given is not None:
+            found, said = probes.measured(given["measure"], p.probe, p.log)
+            if found is None or not probes.holds(found, given["expect"]["op"], given["expect"]["value"]):
+                return None, f"not established: {given['describe']} (measured {probes.fmt(found)}" + \
+                    (f": {said})" if said else ")")
         value, why = probes.measured(measure, p.probe, p.log)
         if value is None and why and why.startswith("no samples in the window"):  # the play's map not loaded: said so
             own = None if isinstance(play, str) else play
