@@ -15,10 +15,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 REFS = ("tasks", "origin/tasks")  # where a game's tasks live (validate-game.py TASKS_REFS)
 STILL_WORKS = "still_works"  # the milestone of what a task must leave working (write-tasks section 5)
+SCENE = ("frame", "sight", "clearance", "overlap", "spacing", "coverage", "silhouette")  # scene composition (Lab 1.52.0)
 RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
-           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended")
+           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", *SCENE)
 SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
-           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard")
+           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", *SCENE)
 # (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in
 HEARD_BANDS = (63, 125, 250, 500, 1000, 2000, 4000, 8000)
 AUDIO_STARTED = ("started", "started_audible")  # counted per sample's interval, summed by default (as spawns)
@@ -186,6 +187,25 @@ def measure(m):
         if kind == "nav":
             out["from"], out["to"] = point(out["from"]), point(out["to"])
             out["agent"] = select(out["agent"]) if out.get("agent") is not None else None
+        if kind in SCENE:  # (Lab game grader 1.52.0) scene composition
+            for k in ("select", "to"):
+                if out.get(k) is not None:
+                    out[k] = select(out[k])
+            if out.get("from") is not None:
+                out["from"] = point(out["from"])
+            if kind == "clearance":
+                out.setdefault("of", "min")
+            if kind == "overlap":
+                out["depth"] = float(out.get("depth", 2.0))
+            if kind == "coverage":
+                out["box"] = _floats(out["box"])
+                out["height"] = float(out["height"])
+                out["grid"] = int(out.get("grid", 6))
+                out["above"] = float(out["above"]) if out.get("above") is not None else None
+            if kind == "spacing":
+                out["box"] = _floats(out["box"]) if out.get("box") is not None else None
+                out["plane"] = ({"axis": out["plane"]["axis"], "at": float(out["plane"]["at"])}
+                                if out.get("plane") is not None else None)
     elif kind == "asset":
         for k in ("asset", "map", "select", "match", "to_angle", "to_axis"):
             out.setdefault(k, None)

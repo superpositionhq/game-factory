@@ -435,6 +435,13 @@ private:
 	void SampleRender(FJsonObject& Out);
 	void SamplePad(FJsonObject& Out);
 	void SampleNav(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	// scene composition (the Lab's game grader 1.52.0): what the checker's scene.py reads frame, sight, clearance, overlap,
+	// coverage and silhouette from
+	void SampleFrame(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleSight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleShapes(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleCoverage(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleSilhouette(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
 	void OnPaintBeginWindow(const FSlateWindowElementList& List);
 	void OnPaintEndWindow(const FSlateWindowElementList& List);
 	void OnPaintBeginWidget(const SWidget* Widget, const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Culling, const FSlateWindowElementList& List, int32 Layer);

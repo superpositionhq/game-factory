@@ -1116,6 +1116,11 @@ An `audio_judge` check (the Lab's game_audio_judge, Gemini 3.8 Flash) listens to
 `reference` as a judge's. It is for how a sound sounds (a cue of its own, crickets and an owl, music that changes).
 The checker never asks it, as it never asks a judge (section 4).
 
+### 2.25 Scene composition pilot (not available for ordinary tasks)
+
+The seven scene measures are reserved for Researcher pilot tasks until WP8 adds calibrated content-review
+support. Their field reference and examples are kept in `docs/pilots/`, outside the default writing guidance.
+
 ## 3. What gates, and how a probe fails
 
 - **At least one required probe.** Every task has at least one `probe` check with `"required": true` (the default);

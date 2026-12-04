@@ -793,6 +793,12 @@ What each failure means and what to do (never by asking less of the solution, se
 The full list of reasons and their fixes is in [docs/task-check.md](../../docs/task-check.md), "Common reasons and
 fixes".
 
+### Scene measure pilot restriction
+
+Do not use the new `frame`, `sight`, `clearance`, `overlap`, `spacing`, `coverage` or `silhouette` measures
+for ordinary tasks. They are reserved for Researcher pilot tasks until WP8 adds calibrated content-review
+support. Continue using the existing measures for scene tasks.
+
 ### Every ask has a check
 
 Before the game is packaged, read each task you wrote, its instruction against its checks, yourself; no tool does
