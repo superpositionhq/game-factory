@@ -324,6 +324,27 @@ struct FPartState
 	FBox Local = FBox(ForceInit);
 	TArray<FVector> Bones;
 };
+
+/** One shape of an actor in the world (contact, game grader 1.53.0): a box, a sphere or a capsule and where it is. */
+struct FContactShape
+{
+	FCollisionShape Shape;
+	FTransform At;
+};
+
+/** A contact query's a actor (game grader 1.53.0): its frames since the previous sample, its smallest extent, its shapes
+ *  at the last tick it touched no b (Last; empty when none, or after a long touch) and the ticks it has touched b since. */
+struct FContactBody
+{
+	FObjectKey Key;
+	FString Name;
+	double Size = 0.0;
+	int32 Run = 0;
+	bool bAt = false;  // it was read at a tick before (At holds where)
+	FVector At = FVector::ZeroVector;
+	TArray<FContactShape> Last;
+	TArray<TSharedPtr<FJsonValue>> Frames;
+};
 }
 
 class FTaskProbeQueries
@@ -356,6 +377,11 @@ public:
 	void Track(UWorld* World, APlayerController* PC, double T, bool bInput);
 	/** A track query is asked: the play tells the queries every tick (Track). */
 	bool Tracks() const { return bHasTrack; }
+	/** Every tick of the play's clock (only with a contact query, game grader 1.53.0): each contact query's a actors read
+	 *  against its b at play time T: how deep they are sunk into it, how far from it, whether they passed through it. */
+	void Contact(UWorld* World, APlayerController* PC, double T);
+	/** A contact query is asked: the play tells the queries every tick (Contact). */
+	bool Contacts() const { return bHasContact; }
 	/** One reading, now, of a shot's `when` (game grader 1.16.0): query `Def` (an actors or widgets query as the
 	 *  queries file names one) sampled once, its rows' `Field` reduced by `Of` (count: how many match; any, all, count,
 	 *  sum, min, max, mean, first of the rows' values; text by `Match`). False when it reads no value. */
@@ -414,6 +440,7 @@ private:
 		bool bTrackFound = false;  // track: its actors were found (at the first tick its select matched any)
 		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
 		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
+		TArray<TaskProbe::FContactBody> ContactBodies;  // contact: each a actor read, in the order first read
 	};
 
 	void Hook(UWorld* World);
@@ -489,6 +516,8 @@ private:
 	int32 MaxRumbleEffects = 0;  // pad: the most force feedback effects playing at once since the previous sample
 	bool bHasPad = false;  // a pad query is asked for: only then is the force feedback read every frame
 	bool bHasTrack = false;  // a track query is asked for: only then are its actors read every tick
+	bool bHasContact = false;  // a contact query is asked for: only then are its actors read every tick
+	void SampleContact(FQuery& Q, FJsonObject& Out);
 	void SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out);
 	// ui: the elements widgets paint themselves, from the game window's Slate draw elements (only with a ui query)
 	FDelegateHandle PaintHandles[5];

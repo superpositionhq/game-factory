@@ -1492,3 +1492,34 @@ layout can be passed by a game that handles that layout alone; rounds can't.
 - The instruction still states the behaviour, never the ranges, the seeds or the line.
 - A rounds play belongs to one or more probes alone: no judge plays it, it takes no `after`, `continues` or saves,
   and no play runs after it or continues it. Give a `seen` or an `asset` check a play without rounds.
+
+## Optional contact: penetration, tunnelling and gap at impact
+
+`contact` adds a check only when a task names it. Use it where the instruction asks for a contact behaviour a player
+sees: cargo rests on a bed and never sinks into it, a fast ball never passes through a wall, a hit counts only when the
+shot touches its target. Keep the instruction about that behaviour; selectors, tolerances and pass lines stay in the
+hidden checks. It reads collision shapes, which can differ from what is drawn, so never use it where the instruction
+speaks only of how something looks. It never requires a particular physics component: a body moved by script is read
+the same way.
+
+`{"probe":"contact","a":{"tag":"Cargo"},"b":{"tag":"Truck"},"field":"depth"}` reads, every tick, each body `a` selects (16 at most;
+a projectile spawned later is read from then on) against `b`: the bodies another select matches, or
+`{"static":true}` for every collision the physics does not move. A body's shape is its simple collision (boxes, spheres, capsules; a convex hull by its box) as the game made it,
+read even when the game turned its collision off; a body with no collision at all is read by its drawn bounds. `field`:
+
+- `depth` (cm): the deepest penetration into a `b` shape held 3 ticks in a row. A tick's depth of 2 cm or less, or 2 % of
+  the body's smallest extent, reads as 0 (an engine's resting overlap), so a line such as `<= 2`
+  fails only a real sink.
+- `tunnel` (ticks): how often a body passed through `b` between ticks (swept from the last tick it touched no `b`,
+  after at most 2 ticks of touch, to the next tick it touches none). A bounce off `b` crosses nothing. Use `<= 0`.
+- `gap_at` (cm): the smallest distance to `b`, less one tick's travel, around the moment its `since` event first holds
+  (from 0.25 s before the sample before it to it). A hit counted only on contact reads 0; damage dealt from 3 m off reads
+  about 300 less a tick's travel. It needs `since` (an event as a measure's `since` takes) and `b` a select, and no
+  `window`. Sample the play often (`every` 0.1) so the event is placed closely.
+
+`of` combines the bodies (default `max`; `min` for `gap_at`, the body that made the hit). `window` [t0, t1] keeps the
+ticks inside it (depth, tunnel). A malformed frame, or an event that never comes, leaves the check unread, never passed.
+Exercise the contact in the play: drop the cargo, fire the ball, fire the shot. Before accepting the check, the
+reference and a second correct build (another collider shape) must pass it, and a deliberately wrong build must fail
+it: cargo with its collision off sunk into the bed, a ball moved by script through a thin wall, damage dealt from metres
+away.

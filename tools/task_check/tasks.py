@@ -18,7 +18,7 @@ STILL_WORKS = "still_works"  # the milestone of what a task must leave working (
 SCENE = ("frame", "sight", "clearance", "overlap", "spacing", "coverage", "silhouette")  # scene composition (Lab 1.52.0)
 RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
            "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", "track", "agree",
-           *SCENE)
+           "contact", *SCENE)
 SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
            "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", *SCENE)
 # (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in
@@ -227,6 +227,12 @@ def measure(m):
         out.setdefault("window", None)
         out.setdefault("settle", 1.0)
         out.setdefault("noise", 0.2)
+    elif kind == "contact":  # (Lab game grader 1.53.0) its a bodies read against b every tick
+        out["a"] = select(out["a"])
+        out["b"] = {"static": True} if out["b"].get("static") else select(out["b"])
+        out.setdefault("of", None)
+        out.setdefault("window", None)
+        out["since"] = event(out["since"]) if out.get("since") is not None else None
     elif kind == "agree":  # (1.52.0) two sampled measures read together
         out["a"], out["b"] = measure(out["a"]), measure(out["b"])
         out.setdefault("lag", 0)
