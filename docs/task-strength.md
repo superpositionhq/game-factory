@@ -165,11 +165,15 @@ moving, or freezes them in the air, is caught.
 
 Every led task carries the buyer's rubric with at least one penalty item that names a probe. Every game task also
 carries the house rule's hidden penalty (Implicit, -7): no controls manual left on screen all the time (3 or more
-key-action pairs on screen through most of the play after its first 15 s; prompts at the point of use and pause or help
-screens are fine). The instruction never mentions it.
+key-action pairs on screen in 80 percent or more of the sampled frames after the play's first 15 s; prompts at the
+point of use and pause or help screens are fine). The instruction never mentions it. The check reads all the visible
+text of a frame joined in reading order (a `rect` select over the whole screen), so a strip drawn as one label and text
+drawn in pieces that split a key or a word read alike, and it takes the share of frames that show three pairs (`of`
+`any`, `agg` `mean`), so a manual hidden for one sample still counts. Keep pause and help screens out of the scored
+play. Key pictures without letters are not text; this check does not claim to find them.
 
 ```json
-{"name": "no_controls_manual", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "After the first 15 s of the drive, the screen does not show a controls manual all the time: at some sample fewer than 3 key-action labels show.", "play": {"name": "gentle_drive", "seconds": 20, "every": 0.1, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 7.0, "key": "D", "press": true}, {"t": 8.0, "key": "D", "press": false}, {"t": 18.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"kind": "text"}, "field": "text", "match": "(\\[[^\\]]{1,8}\\]\\s*[A-Za-z]{3,}|\\b(?:[A-Z]|LMB|RMB|Space|SPACE|Shift|SHIFT|Esc|ESC|Tab|TAB|Ctrl|CTRL|WASD|Mouse|MOUSE)\\s*[:=-]\\s*[A-Za-z]{3,})", "of": "count", "window": [15, 20], "agg": "min"}, "expect": {"op": "<", "value": 3}}
+{"name": "no_controls_manual", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "After the first 15 s of the drive, the screen does not show a controls manual all the time: three or more key-action pairs show in less than 80 percent of the sampled frames.", "play": {"name": "gentle_drive", "seconds": 20, "every": 0.1, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 7.0, "key": "D", "press": true}, {"t": 8.0, "key": "D", "press": false}, {"t": 18.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"kind": "text", "rect": [0, 0, 1, 1]}, "field": "text", "match": "(?is)(?:(?:\\[\\s*(?:[A-Z0-9]|W\\s*A\\s*S\\s*D|S\\s*P\\s*A\\s*C\\s*E|S\\s*H\\s*I\\s*F\\s*T|E\\s*S\\s*C|T\\s*A\\s*B|C\\s*T\\s*R\\s*L|L\\s*M\\s*B|R\\s*M\\s*B|M\\s*O\\s*U\\s*S\\s*E|[A-Z]\\s*/\\s*[A-Z])\\s*\\]|\\b(?:[A-Z0-9]|W\\s*A\\s*S\\s*D|S\\s*P\\s*A\\s*C\\s*E|S\\s*H\\s*I\\s*F\\s*T|E\\s*S\\s*C|T\\s*A\\s*B|C\\s*T\\s*R\\s*L|L\\s*M\\s*B|R\\s*M\\s*B|M\\s*O\\s*U\\s*S\\s*E|[A-Z]\\s*/\\s*[A-Z])\\s*[:=-])\\s*[A-Za-z](?:\\s*[A-Za-z]){2,}.*?){3}", "of": "any", "window": [15, 20], "agg": "mean"}, "expect": {"op": "<", "value": 0.8}}
 ```
 
 ## 3. Mechanism tasks: what the engine does not give
@@ -241,10 +245,15 @@ the two levers (section 1) and the rules of section 2.
 
 A harder check is only worth having if every correct solution passes it. These hold for every check:
 
-1. **A second, different correct solution.** Before a task ships, name in its hidden notes (its `task.write` row in
-   `tasks-workflow.jsonl`, `params.second_solution`) a correct solution built another way than the reference (another
-   component, another structure, another numerical method), and check every check against it in your head: would it
-   pass? If not, the check tests the reference: rewrite it. The validator wants the note on every led task.
+1. **A second, different correct solution, in another layout.** Before a task ships, name in its hidden notes (its
+   `task.write` row in `tasks-workflow.jsonl`, `params.second_solution`) a correct solution built another way than the
+   reference, and build it and play the task's checks on it. It differs from the reference in two ways, not one: **the
+   method** (another component, another structure, another numerical method) **and the layout and starting state**
+   (where the player or the object starts, where each added thing stands, its size and speed, and the start's own
+   behaviour where the reference changed it), each within what the instruction allows. Every check passes it. A check
+   that fails it tests the reference: rewrite the check, never the instruction to match the reference. A solution that
+   only swaps the method on the reference's layout proves nothing about where a play goes, and one that is only named
+   proves nothing at all, so the validator's note is not enough by itself.
 2. **Checks read results.** What the player sees and what the world does, never which component, class, function or
    setting produced it. Catch a fake by what it does wrong physically, not by what it is made of.
 3. **Hidden lines stay hidden.** A pass line set where it looks right to a person (often halfway between the start and
@@ -258,13 +267,32 @@ A harder check is only worth having if every correct solution passes it. These h
    fail. Read light, motion and positions at that scale, not at the engine's noise.
 6. **Run-time slack.** QA steps the game faster than real time at a fixed frame rate; windows leave room, and a slip
    that recovers within a few samples is not a fail of a "never" (use a band, not zero, where the engine jitters).
+7. **List every change the instruction does not ask for.** The reference is a real development change, so it often
+   carries more than the task asks: a tuning fix, a new spawn point, a changed control feel. List each one in the
+   hidden notes (`params.reference_changes_not_asked`: the commit and one line), and for each say why no check depends
+   on it. No check and no play may depend on one. A play that only reaches its target because of such a change (a
+   drive that arrives where the reference's new steering takes it, a route that stays on a surface only from the
+   reference's spawn point) is rewritten so it reaches the target under the start's behaviour too, or the result is
+   stated in the instruction as a wanted behaviour. Never state an unrequested change in the instruction only to make
+   a check pass.
+8. **A zone-based measure reads only samples in its zone.** When a measure is about a place (on a surface, on a
+   platform, at an edge, in the water, on a bridge), its samples are filtered to that place: select the object with a
+   `near` (and a height band where needed), so a sample outside the place has no value and is skipped; or count the
+   window from the moment the object enters the place (`since`). The zone comes from what the instruction states (a
+   platform of a stated size in the middle of the arena, a band of a stated width round it), not from where the
+   reference put things. A fixed window on a fixed route reads the zone only on builds whose layout matches the
+   reference's. Where the instruction does not fix the place well enough for a filter, state the place in the
+   instruction as part of the result (its size, where the player starts on it).
 
 ## 6. The hidden notes of a task
 
 Each task's `task.write` row in `tasks-workflow.jsonl` (the tasks branch) carries in `params`:
 
 - `lead`: its lead kind, as in its tag;
-- `second_solution`: one or two sentences: the different correct build every check must pass;
+- `second_solution`: one or two sentences: the different correct build, in another method and another layout, that
+  was built and passes every check (section 5, item 1);
+- `reference_changes_not_asked`: each change in the reference the instruction does not ask for, with the commit and
+  why no check depends on it (section 5, item 7);
 - `levers`: the run-time states and second places the checks test;
 - `shortcuts`: each shortcut kind the task invites and the check that counters it.
 
@@ -309,7 +337,7 @@ checks). `tools/tests/test_task_strength.py` holds this example to the rules.
    {"name": "gentle_drive_exercised", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "The gentle drive really drives: the truck moves about as far as at the start.", "play": {"name": "gentle_drive", "seconds": 20, "every": 0.1, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 7.0, "key": "D", "press": true}, {"t": 8.0, "key": "D", "press": false}, {"t": 18.0, "key": "W", "press": false}]}, "measure": {"probe": "pawn", "field": "moved", "agg": "max"}, "expect": {"op": ">=", "start_times": 0.8}},
    {"name": "thrown_cargo_comes_to_rest", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "Seconds after the crash, no crate is still moving: thrown crates come to rest.", "play": {"name": "hard_crash", "seconds": 20, "every": 0.1, "inputs": [{"t": 0.5, "teleport_to": {"tag": "Barrier"}, "distance": 3000}, {"t": 1.0, "key": "W", "press": true}, {"t": 1.2, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 9.1, "key": "W", "press": false}]}, "measure": {"probe": "actors", "select": {"tag": "Cargo"}, "field": "speed", "of": "max", "window": [16, 20], "agg": "max"}, "expect": {"op": "<=", "value": 5}},
    {"name": "no_cargo_under_the_floor", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "At no sample of the crash does a crate sit below the yard's floor (the floor height is the start level's own).", "play": {"name": "hard_crash", "seconds": 20, "every": 0.1, "inputs": [{"t": 0.5, "teleport_to": {"tag": "Barrier"}, "distance": 3000}, {"t": 1.0, "key": "W", "press": true}, {"t": 1.2, "key": "LeftShift", "press": true}, {"t": 9.0, "key": "LeftShift", "press": false}, {"t": 9.1, "key": "W", "press": false}]}, "measure": {"probe": "actors", "select": {"tag": "Cargo", "near": {"point": {"xyz": [0, 0, 0]}, "radius": 100000, "z_max": -20}}, "field": "count", "agg": "max"}, "expect": {"op": "==", "value": 0}},
-   {"name": "no_controls_manual", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "After the first 15 s of the drive, the screen does not show a controls manual all the time: at some sample fewer than 3 key-action labels show.", "play": {"name": "gentle_drive", "seconds": 20, "every": 0.1, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 7.0, "key": "D", "press": true}, {"t": 8.0, "key": "D", "press": false}, {"t": 18.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"kind": "text"}, "field": "text", "match": "(\\[[^\\]]{1,8}\\]\\s*[A-Za-z]{3,}|\\b(?:[A-Z]|LMB|RMB|Space|SPACE|Shift|SHIFT|Esc|ESC|Tab|TAB|Ctrl|CTRL|WASD|Mouse|MOUSE)\\s*[:=-]\\s*[A-Za-z]{3,})", "of": "count", "window": [15, 20], "agg": "min"}, "expect": {"op": "<", "value": 3}}
+   {"name": "no_controls_manual", "kind": "probe", "required": true, "weight": 0, "needs": ["boots_clean"], "describe": "After the first 15 s of the drive, the screen does not show a controls manual all the time: three or more key-action pairs show in less than 80 percent of the sampled frames.", "play": {"name": "gentle_drive", "seconds": 20, "every": 0.1, "inputs": [{"t": 1.0, "key": "W", "press": true}, {"t": 7.0, "key": "D", "press": true}, {"t": 8.0, "key": "D", "press": false}, {"t": 18.0, "key": "W", "press": false}]}, "measure": {"probe": "ui", "select": {"kind": "text", "rect": [0, 0, 1, 1]}, "field": "text", "match": "(?is)(?:(?:\\[\\s*(?:[A-Z0-9]|W\\s*A\\s*S\\s*D|S\\s*P\\s*A\\s*C\\s*E|S\\s*H\\s*I\\s*F\\s*T|E\\s*S\\s*C|T\\s*A\\s*B|C\\s*T\\s*R\\s*L|L\\s*M\\s*B|R\\s*M\\s*B|M\\s*O\\s*U\\s*S\\s*E|[A-Z]\\s*/\\s*[A-Z])\\s*\\]|\\b(?:[A-Z0-9]|W\\s*A\\s*S\\s*D|S\\s*P\\s*A\\s*C\\s*E|S\\s*H\\s*I\\s*F\\s*T|E\\s*S\\s*C|T\\s*A\\s*B|C\\s*T\\s*R\\s*L|L\\s*M\\s*B|R\\s*M\\s*B|M\\s*O\\s*U\\s*S\\s*E|[A-Z]\\s*/\\s*[A-Z])\\s*[:=-])\\s*[A-Za-z](?:\\s*[A-Za-z]){2,}.*?){3}", "of": "any", "window": [15, 20], "agg": "mean"}, "expect": {"op": "<", "value": 0.8}}
   ]}
  ],
  "rubric": [

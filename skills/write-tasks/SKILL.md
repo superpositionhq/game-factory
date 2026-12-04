@@ -309,9 +309,11 @@ example in this engine's probes:
    nothing rising above where it fell from, nothing inside a band it must not enter, things resting where they are
    supported), never through which component a build used.
 8. **Fairness in the same rule**: name a second, different correct solution in the task's hidden notes
-   (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`) and hold every check to it; checks read
-   results; hidden pass lines stay hidden; nothing asserts a name, order, format or timing the instruction does not
-   give.
+   (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`), in another method and another layout and
+   starting state, and build it and play every check on it; list each change of the reference the instruction does not
+   ask for (`reference_changes_not_asked`), and no check or play depends on one; a measure about a place reads only
+   samples in that place; checks read results; hidden pass lines stay hidden; nothing asserts a name, order, format or
+   timing the instruction does not give.
 
 The validator holds every task with a lead tag to these (section 6); a task first written from 2026-12-04
 06:00 UTC on must carry one; an untagged task written earlier is not touched: never add a lead tag to a shipped or
