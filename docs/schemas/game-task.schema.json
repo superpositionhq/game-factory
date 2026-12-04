@@ -736,8 +736,7 @@
                 "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
                 "type": "string"
               }
-            ],
-            "type": "number"
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -2408,10 +2407,7 @@
               "type": "string"
             }
           ],
-          "exclusiveMinimum": 0,
-          "maximum": 1000000,
-          "title": "Damage",
-          "type": "number"
+          "title": "Damage"
         },
         "from": {
           "anyOf": [
@@ -5458,8 +5454,7 @@
                 "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
                 "type": "string"
               }
-            ],
-            "type": "number"
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -7587,8 +7582,7 @@
                 "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
                 "type": "string"
               }
-            ],
-            "type": "number"
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -7608,10 +7602,7 @@
             }
           ],
           "default": 0.0,
-          "maximum": 360,
-          "minimum": -360,
-          "title": "Yaw",
-          "type": "number"
+          "title": "Yaw"
         }
       },
       "required": [
@@ -7677,8 +7668,7 @@
                 "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
                 "type": "string"
               }
-            ],
-            "type": "number"
+            ]
           },
           "maxItems": 3,
           "minItems": 3,

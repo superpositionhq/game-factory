@@ -1574,6 +1574,7 @@ def relation_errors(n, measure):
                         'by sample')
     return errs
 
+
 def scene_errors(n, probe, field, measure):
     """A scene composition measure's rules beyond the schema (Lab game grader 1.52.0): a spacing measure takes `plane`
     exactly when it reads mirror and `box` exactly when it reads inside, a coverage measure `above` exactly when it
@@ -1590,6 +1591,9 @@ def scene_errors(n, probe, field, measure):
     if probe in ('spacing', 'coverage') and isinstance(box, list) and len(box) == 4 and \
             not (box[0] < box[2] and box[1] < box[3]):
         errs.append(f'check {n}: a {probe} box is [x0, y0, x1, y1] with x0 < x1 and y0 < y1')
+    return errs
+
+
 def contact_errors(n, measure):
     """A contact measure's rules beyond the schema (Lab game grader 1.53.0): gap_at needs `since` (the moment it is read
     at) and `b` a select, and takes no window; `since` goes only with gap_at."""
