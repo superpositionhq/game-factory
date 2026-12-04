@@ -441,7 +441,12 @@ start. They still gate: a run must pass the required ones to be solved. `validat
 task a no-op would earn anything on. **Weight 0 belongs only in `builds`, `boots` and `still_works`**, the milestones a
 no-op passes; every probe in any other milestone (`fixed`, `done`, `fixed_hud`, ...) carries weight 1 or more, since an
 outcome that pays nothing rewards no work. A check that must hold but that the start already passes is a keep: it goes
-in `still_works` with weight 0, never as a weight-0 probe beside the outcomes. The usual order:
+in `still_works` with weight 0, never as a weight-0 probe beside the outcomes. A probe whose play can miss the
+situation it reads (the target never came into view, the timer never ran low) names a `given` (task-probes.md,
+section 1): a measure of the same play that shows the situation was set up. Without it, a play that never got there
+reads as the game's failure, or as a pass of a check that something must not happen. A check about aiming at
+something reads the crosshair's line of sight with an `aim` measure (section 2.23), never the camera's yaw alone, since
+where the camera points depends on where the play stands. The usual order:
 
 1. `builds`: `build` (`editor_builds`).
 2. `boots`: `boot` 60 s (`boots_clean`), `needs` the build.

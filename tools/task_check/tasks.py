@@ -16,9 +16,13 @@ TOOLS = os.path.dirname(HERE)
 REFS = ("tasks", "origin/tasks")  # where a game's tasks live (validate-game.py TASKS_REFS)
 STILL_WORKS = "still_works"  # the milestone of what a task must leave working (write-tasks section 5)
 RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
-           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended")
+           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", "aim")
 SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
-           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard")
+           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", "aim")
+# (Lab game grader 1.51.0) an aim measure's defaults: the side arcs' half width and the clearance outside them
+# (degrees off square to a gun's heading), the reach [near, far] (cm across the ground), the rise (degrees above the
+# gun) and how far off the line of sight a target's foot may stand (cm)
+AIM = {"beam": 35.0, "clear": 50.0, "reach": [800.0, 9000.0], "rise": 10.0, "hit": 300.0}
 # (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in
 HEARD_BANDS = (63, 125, 250, 500, 1000, 2000, 4000, 8000)
 AUDIO_STARTED = ("started", "started_audible")  # counted per sample's interval, summed by default (as spawns)
@@ -183,6 +187,13 @@ def measure(m):
         if kind == "drawn":
             out["near"] = near(out["near"]) if out.get("near") is not None else None
             out["line"] = line(out["line"]) if out.get("line") is not None else None
+        if kind == "aim":  # (Lab game grader 1.51.0) the guns, the targets and what may stand in the way, selected
+            out["guns"] = select(out["guns"])
+            for k in ("target", "block"):
+                out[k] = select(out[k]) if out.get(k) is not None else None
+            for k, v in AIM.items():
+                given = out.get(k)
+                out[k] = _floats(given if given is not None else v) if k == "reach" else float(v if given is None else given)
         if kind == "nav":
             out["from"], out["to"] = point(out["from"]), point(out["to"])
             out["agent"] = select(out["agent"]) if out.get("agent") is not None else None
@@ -341,6 +352,11 @@ def check(c):
     if out.get("kind") == "probe":
         out["play"] = play(out["play"])
         out["measure"] = measure(out["measure"])
+        # (Lab game grader 1.51.0) what the play must establish before the measure says anything; None when unset
+        given = out.get("given")
+        out["given"] = None if given is None else {
+            "describe": given["describe"], "measure": measure(given["measure"]),
+            "expect": {"op": given["expect"]["op"], "value": float(given["expect"]["value"])}}
     return out
 
 

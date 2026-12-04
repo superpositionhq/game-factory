@@ -93,6 +93,12 @@ def needs(measure):
                  **({"agent": measure["agent"]} if measure.get("agent") is not None else {})}]
     if probe == "heard":  # (Lab game grader 1.26.0) one a play: the mix's 50 ms blocks hold every field
         return [{"kind": "heard"}]
+    if probe == "aim":  # (Lab game grader 1.51.0) the guns' places and headings, the targets'; the sight is the camera's
+        return [{"kind": "actors", "select": measure["guns"], "fields": ["x", "y", "yaw", "z"]},
+                *([{"kind": "actors", "select": measure["target"], "fields": ["x", "y", "z"]}]
+                  if measure.get("target") is not None else []),
+                *([{"kind": "actors", "select": measure["block"], "fields": ["x", "y", "z", *EXTENTS]}]
+                  if measure.get("block") is not None else [])]
     return []  # log
 
 
@@ -131,7 +137,8 @@ def plan(task):
         if check["measure"]["probe"] not in tasks.RUNTIME:
             continue
         merged = out.setdefault(tasks.play_name(check), {})
-        for query in all_needs(check["measure"]):
+        given = check.get("given")  # (Lab game grader 1.51.0) its precondition's queries, of the same play
+        for query in all_needs(check["measure"]) + (all_needs(given["measure"]) if given is not None else []):
             qid = query_id(query)
             found = merged.setdefault(qid, {"id": qid, **{k: v for k, v in query.items() if k != "fields"}})
             if "fields" in query:
@@ -589,8 +596,15 @@ def event_time(event, probe):
         if value is not None and holds(value, expect["op"], expect["value"]):
             return t, None
     said = f" in the play's first {fmt(within)} s" if within is not None else ""
+    if inner["probe"] == "aim":  # (Lab game grader 1.51.0) the play never set up what the check is about: said so
+        return None, f"not established: {AIM_WORDS[inner['field']]} at no sample of the play{said}"
     return None, (f"{NEVER} (its {inner['probe']} {inner['field']} never read {expect['op']} "
                   f"{fmt(expect['value'])}{said})")
+
+
+AIM_WORDS = {"in_arc": "the crosshair's line of sight held the target inside a gun's side arc",
+             "out_of_arc": "the crosshair's line of sight stayed clear of every gun's side arcs",
+             "on_target": "the crosshair's line of sight held the target within the weapon's reach"}
 
 
 def _nearest(rows, t, key=lambda r: r[0]):
@@ -709,6 +723,8 @@ def series(measure, probe):
         return _placed_spawns(measure, probe)
     if probe_kind == "ui" and field == "shows_count":
         return shows_count(measure, probe)
+    if probe_kind == "aim":
+        return _aim_series(measure, probe)
     (query,) = needs(measure)[:1]
     samples = _samples(probe, query_id(query))
     if probe_kind in ("actors", "widgets", "components", "ui"):
@@ -764,6 +780,108 @@ def series(measure, probe):
 ONSET_RISE = 9.0  # dB a band rises over the two blocks before it, for a sound's start (heard onsets)
 ONSET_FLOOR = -60.0  # dBFS a block is at least, for one
 ONSET_GAP = 0.15  # s between two onsets at least
+
+
+def _actor_rows(probe, select, t, fields):
+    """[[field values]] of the actors `select` picks in the actors sample nearest play time `t` (every field read, as
+    numbers), or None when the play has no such sample."""
+    sample = _nearest(_samples(probe, query_id({"kind": "actors", "select": select})), t, key=lambda s: s["t"])
+    if sample is None:
+        return None
+    out = []
+    for row in sample.get("rows") or []:
+        values = [number(row.get(f)) for f in fields] if isinstance(row, dict) else [None]
+        if None not in values:
+            out.append(values)
+    return out
+
+
+# (Lab game grader 1.51.0) how an aim measure reads the line of sight
+AIM_FAR = 40000.0  # cm of the line of sight out_of_arc reads
+AIM_STEP = 50.0  # cm between the points of it it reads
+AIM_BELOW = 300.0  # cm under the lowest gun where the line of sight is taken to have met the ground
+AIM_FOOT = 100.0  # cm under the lowest gun a target's foot may stand and still be above the ground (not sunk in it)
+AIM_ABOVE = 45.0  # degrees above a gun no side arc reaches (a gun's elevation)
+AIM_SHORT = 300.0  # cm short of a target's foot where its line of sight stops being read for anything in the way
+
+
+def _bearing(gun, x, y):
+    """(cm across the ground from `gun` [x, y, yaw, z] to (x, y), degrees off square to its heading: 0 abeam, 90 dead
+    ahead or astern)."""
+    dx, dy = x - gun[0], y - gun[1]
+    rel = (math.degrees(math.atan2(dy, dx)) - gun[2] + 180.0) % 360.0 - 180.0
+    return math.hypot(dx, dy), abs(abs(rel) - 90.0)
+
+
+def _through_box(eye, foot, box):
+    """Whether the segment from `eye` to 3 m short of `foot` passes through `box` [x, y, z, ex, ey, ez]: the box of
+    those half extents standing on (x, y, z)."""
+    length = _distance(eye, foot)
+    if length <= AIM_SHORT:
+        return False
+    end = [e + (f - e) * (1.0 - AIM_SHORT / length) for e, f in zip(eye, foot, strict=True)]
+    low = [box[0] - box[3], box[1] - box[4], box[2]]
+    high = [box[0] + box[3], box[1] + box[4], box[2] + 2.0 * box[5]]
+    t0, t1 = 0.0, 1.0
+    for i in range(3):
+        d = end[i] - eye[i]
+        if abs(d) < 1e-9:
+            if not low[i] <= eye[i] <= high[i]:
+                return False
+            continue
+        a, b = (low[i] - eye[i]) / d, (high[i] - eye[i]) / d
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+        if t0 > t1:
+            return False
+    return True
+
+
+def _aim_series(measure, probe):
+    """[(t, 1, 0 or None)] of an aim measure, one per camera row of the play: `in_arc`, a target on the crosshair's line
+    of sight inside a gun's side arc (within `beam` degrees of square to its heading, `reach` cm away, no more than
+    `rise` degrees above it); `out_of_arc`, every point of the line of sight clear of every gun's side arcs by `clear`
+    degrees; `on_target`, a target on the line of sight within reach. A sample with no gun reads nothing."""
+    out = []
+    for row in _rows(probe, "camera", 7):
+        t, eye, ahead = row[0], row[1:4], _forward(row[4], row[5])
+        guns = _actor_rows(probe, measure["guns"], t, ("x", "y", "yaw", "z"))
+        if not guns:
+            out.append((t, None))
+            continue
+        if measure["field"] == "out_of_arc":
+            floor, s, clear = min(g[3] for g in guns) - AIM_BELOW, 0.0, True
+            while clear and s <= AIM_FAR:
+                p = [e + s * a for e, a in zip(eye, ahead, strict=True)]
+                if p[2] < floor:
+                    break
+                for gun in guns:
+                    across, off = _bearing(gun, p[0], p[1])
+                    if across < 100.0 or math.degrees(math.atan2(p[2] - gun[3], across)) > AIM_ABOVE:
+                        continue
+                    if off < measure["clear"]:
+                        clear = False
+                        break
+                s += AIM_STEP
+            out.append((t, 1.0 if clear else 0.0))
+            continue
+        found, floor = 0.0, min(g[3] for g in guns) - AIM_FOOT
+        boxes = (_actor_rows(probe, measure["block"], t, ("x", "y", "z", *EXTENTS)) or []) if measure.get("block") \
+            else []
+        for foot in _actor_rows(probe, measure["target"], t, ("x", "y", "z")) or []:
+            along = sum((f - e) * a for f, e, a in zip(foot, eye, ahead, strict=True))
+            off_line = _distance(foot, [e + along * a for e, a in zip(eye, ahead, strict=True)])
+            if along <= 0 or off_line > measure["hit"] or foot[2] < floor or \
+                    any(_through_box(eye, foot, box) for box in boxes):
+                continue
+            for gun in guns:
+                across, off = _bearing(gun, foot[0], foot[1])
+                if not measure["reach"][0] <= across <= measure["reach"][1]:
+                    continue
+                if measure["field"] == "on_target" or (
+                        off <= measure["beam"] and math.degrees(math.atan2(foot[2] - gun[3], across)) <= measure["rise"]):
+                    found = 1.0
+        out.append((t, found))
+    return out
 
 
 def heard_series(field, values):
