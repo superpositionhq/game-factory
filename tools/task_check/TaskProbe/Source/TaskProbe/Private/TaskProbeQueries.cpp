@@ -9266,7 +9266,8 @@ static constexpr float ContactMargin = 1.0f;  // cm: what is this near an actor'
 static constexpr int32 ContactTouched = 2;  // ticks an actor may touch b on its way through and still pass through it
 
 /** An actor's shapes in the world: each of its primitive components' simple collision (boxes, spheres, capsules; a
- *  convex hull by its box), read whether its collision is on or off; a component with none by its drawn bounds. */
+ *  convex hull by its box), read whether its collision is on or off; a component with none by its drawn box, turned
+ *  with it. */
 static TArray<FContactShape> ContactShapesOf(const AActor* A)
 {
 	TArray<FContactShape> Out;
@@ -9319,8 +9320,12 @@ static TArray<FContactShape> ContactShapesOf(const AActor* A)
 		}
 		if (Out.Num() == Before && P->IsVisible())
 		{
-			const FBoxSphereBounds B = P->Bounds;
-			Out.Add({FCollisionShape::MakeBox(B.BoxExtent), FTransform(FQuat::Identity, B.Origin)});
+			// none: its drawn box, turned with it (a part the game makes solid by its own code)
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (Local.IsValid)
+			{
+				Out.Add({FCollisionShape::MakeBox(Local.GetExtent() * Scale), FTransform(World.GetRotation(), World.TransformPosition(Local.GetCenter()))});
+			}
 		}
 	}
 	return Out;
