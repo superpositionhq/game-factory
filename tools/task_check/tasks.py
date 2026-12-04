@@ -16,7 +16,8 @@ TOOLS = os.path.dirname(HERE)
 REFS = ("tasks", "origin/tasks")  # where a game's tasks live (validate-game.py TASKS_REFS)
 STILL_WORKS = "still_works"  # the milestone of what a task must leave working (write-tasks section 5)
 RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
-           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended")
+           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", "track", "agree",
+           "contact")
 SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
            "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard")
 # (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in
@@ -200,6 +201,22 @@ def measure(m):
     elif kind == "seen":  # read from a named shot (seen.py), not by the plugin
         for k in ("rect", "match", "agg"):
             out.setdefault(k, None)
+    elif kind == "track":  # (Lab game grader 1.52.0) its objects followed every frame
+        out["select"] = select(out["select"])
+        out.setdefault("of", "max")
+        out.setdefault("window", None)
+        out.setdefault("settle", 1.0)
+        out.setdefault("noise", 0.2)
+    elif kind == "contact":  # (Lab game grader 1.53.0) its a bodies read against b every tick
+        out["a"] = select(out["a"])
+        out["b"] = {"static": True} if out["b"].get("static") else select(out["b"])
+        out.setdefault("of", None)
+        out.setdefault("window", None)
+        out["since"] = event(out["since"]) if out.get("since") is not None else None
+    elif kind == "agree":  # (1.52.0) two sampled measures read together
+        out["a"], out["b"] = measure(out["a"]), measure(out["b"])
+        out.setdefault("lag", 0)
+        out.setdefault("window", None)
     return out
 
 

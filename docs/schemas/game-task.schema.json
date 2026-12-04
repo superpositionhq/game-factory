@@ -61,6 +61,7 @@
     },
     "ActorsMeasure": {
       "additionalProperties": false,
+      "description": "`lead` (1.34.0): a name pattern (searched in each selected actor's name); the measure then reads, each\nsample, the most `field` of the actors it matches minus the most of the others the select picks (the lead's own\nmost when no other is picked; nothing when none matches it, or when more matched than the rows hold, so the others\nare not all known). Whether one actor leads the rest: \"the sun stays the room's strongest directional light\" is\n`select` the directional lights, `field` prop:Intensity (or the light's), `lead` the sun's name, `of` max, >= 0.",
       "properties": {
         "agg": {
           "anyOf": [
@@ -120,6 +121,20 @@
           "title": "Field",
           "type": "string"
         },
+        "lead": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lead"
+        },
         "match": {
           "anyOf": [
             {
@@ -156,6 +171,19 @@
         },
         "select": {
           "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
         },
         "since": {
           "anyOf": [
@@ -212,33 +240,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
-        },
-        "lead": {
-          "anyOf": [
-            {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Lead"
         }
       },
       "required": [
@@ -247,8 +248,292 @@
         "field"
       ],
       "title": "ActorsMeasure",
-      "type": "object",
-      "description": "`lead` (1.34.0): a name pattern (searched in each selected actor's name); the measure then reads, each\nsample, the most `field` of the actors it matches minus the most of the others the select picks (the lead's own\nmost when no other is picked; nothing when none matches it, or when more matched than the rows hold, so the others\nare not all known). Whether one actor leads the rest: \"the sun stays the room's strongest directional light\" is\n`select` the directional lights, `field` prop:Intensity (or the light's), `lead` the sun's name, `of` max, >= 0."
+      "type": "object"
+    },
+    "AgreeMeasure": {
+      "additionalProperties": false,
+      "description": "(game grader 1.52.0, WP2) Whether two measures of the same play agree over time: the share (0-1) of its samples\nwhere `a` equals `b` within `tolerance`, b read `lag` samples later (a HUD that updates a frame late). Each is a\nmeasure the play samples (pawn, camera, actors, widgets, components, ui, world and the rest; never a log, asset,\nseen, files, heard or ended measure, nor another agree or a track), read sample by sample as its own measure reads\none (its field, of, match), with no window, at, agg or since of its own. A HUD number against the state it shows:\n`a` the ui measure's number, `b` the actor's property. A sample either side read nothing for counts as a\ndisagreement. `window` [t0, t1] keeps the samples of a inside it.",
+      "properties": {
+        "a": {
+          "discriminator": {
+            "mapping": {
+              "actors": "#/$defs/ActorsMeasure",
+              "agree": "#/$defs/AgreeMeasure",
+              "asset": "#/$defs/AssetMeasure",
+              "audio": "#/$defs/AudioMeasure",
+              "camera": "#/$defs/CameraMeasure",
+              "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
+              "drawn": "#/$defs/DrawnMeasure",
+              "ended": "#/$defs/EndedMeasure",
+              "files": "#/$defs/FilesMeasure",
+              "grading": "#/$defs/GradingMeasure",
+              "ground": "#/$defs/GroundMeasure",
+              "heard": "#/$defs/HeardMeasure",
+              "light": "#/$defs/LightMeasure",
+              "log": "#/$defs/LogMeasure",
+              "nav": "#/$defs/NavMeasure",
+              "pad": "#/$defs/PadMeasure",
+              "pawn": "#/$defs/PawnMeasure",
+              "pieces": "#/$defs/PiecesMeasure",
+              "render": "#/$defs/RenderMeasure",
+              "screen": "#/$defs/ScreenMeasure",
+              "seen": "#/$defs/SeenMeasure",
+              "spawns": "#/$defs/SpawnsMeasure",
+              "track": "#/$defs/TrackMeasure",
+              "ui": "#/$defs/UiMeasure",
+              "widgets": "#/$defs/WidgetsMeasure",
+              "world": "#/$defs/WorldMeasure"
+            },
+            "propertyName": "probe"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/CameraMeasure"
+            },
+            {
+              "$ref": "#/$defs/ActorsMeasure"
+            },
+            {
+              "$ref": "#/$defs/WidgetsMeasure"
+            },
+            {
+              "$ref": "#/$defs/ComponentsMeasure"
+            },
+            {
+              "$ref": "#/$defs/PiecesMeasure"
+            },
+            {
+              "$ref": "#/$defs/ScreenMeasure"
+            },
+            {
+              "$ref": "#/$defs/LightMeasure"
+            },
+            {
+              "$ref": "#/$defs/GradingMeasure"
+            },
+            {
+              "$ref": "#/$defs/SpawnsMeasure"
+            },
+            {
+              "$ref": "#/$defs/LogMeasure"
+            },
+            {
+              "$ref": "#/$defs/AssetMeasure"
+            },
+            {
+              "$ref": "#/$defs/AudioMeasure"
+            },
+            {
+              "$ref": "#/$defs/GroundMeasure"
+            },
+            {
+              "$ref": "#/$defs/UiMeasure"
+            },
+            {
+              "$ref": "#/$defs/DrawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/WorldMeasure"
+            },
+            {
+              "$ref": "#/$defs/RenderMeasure"
+            },
+            {
+              "$ref": "#/$defs/PadMeasure"
+            },
+            {
+              "$ref": "#/$defs/NavMeasure"
+            },
+            {
+              "$ref": "#/$defs/SeenMeasure"
+            },
+            {
+              "$ref": "#/$defs/FilesMeasure"
+            },
+            {
+              "$ref": "#/$defs/HeardMeasure"
+            },
+            {
+              "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/TrackMeasure"
+            },
+            {
+              "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
+            }
+          ],
+          "title": "A"
+        },
+        "b": {
+          "discriminator": {
+            "mapping": {
+              "actors": "#/$defs/ActorsMeasure",
+              "agree": "#/$defs/AgreeMeasure",
+              "asset": "#/$defs/AssetMeasure",
+              "audio": "#/$defs/AudioMeasure",
+              "camera": "#/$defs/CameraMeasure",
+              "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
+              "drawn": "#/$defs/DrawnMeasure",
+              "ended": "#/$defs/EndedMeasure",
+              "files": "#/$defs/FilesMeasure",
+              "grading": "#/$defs/GradingMeasure",
+              "ground": "#/$defs/GroundMeasure",
+              "heard": "#/$defs/HeardMeasure",
+              "light": "#/$defs/LightMeasure",
+              "log": "#/$defs/LogMeasure",
+              "nav": "#/$defs/NavMeasure",
+              "pad": "#/$defs/PadMeasure",
+              "pawn": "#/$defs/PawnMeasure",
+              "pieces": "#/$defs/PiecesMeasure",
+              "render": "#/$defs/RenderMeasure",
+              "screen": "#/$defs/ScreenMeasure",
+              "seen": "#/$defs/SeenMeasure",
+              "spawns": "#/$defs/SpawnsMeasure",
+              "track": "#/$defs/TrackMeasure",
+              "ui": "#/$defs/UiMeasure",
+              "widgets": "#/$defs/WidgetsMeasure",
+              "world": "#/$defs/WorldMeasure"
+            },
+            "propertyName": "probe"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/CameraMeasure"
+            },
+            {
+              "$ref": "#/$defs/ActorsMeasure"
+            },
+            {
+              "$ref": "#/$defs/WidgetsMeasure"
+            },
+            {
+              "$ref": "#/$defs/ComponentsMeasure"
+            },
+            {
+              "$ref": "#/$defs/PiecesMeasure"
+            },
+            {
+              "$ref": "#/$defs/ScreenMeasure"
+            },
+            {
+              "$ref": "#/$defs/LightMeasure"
+            },
+            {
+              "$ref": "#/$defs/GradingMeasure"
+            },
+            {
+              "$ref": "#/$defs/SpawnsMeasure"
+            },
+            {
+              "$ref": "#/$defs/LogMeasure"
+            },
+            {
+              "$ref": "#/$defs/AssetMeasure"
+            },
+            {
+              "$ref": "#/$defs/AudioMeasure"
+            },
+            {
+              "$ref": "#/$defs/GroundMeasure"
+            },
+            {
+              "$ref": "#/$defs/UiMeasure"
+            },
+            {
+              "$ref": "#/$defs/DrawnMeasure"
+            },
+            {
+              "$ref": "#/$defs/WorldMeasure"
+            },
+            {
+              "$ref": "#/$defs/RenderMeasure"
+            },
+            {
+              "$ref": "#/$defs/PadMeasure"
+            },
+            {
+              "$ref": "#/$defs/NavMeasure"
+            },
+            {
+              "$ref": "#/$defs/SeenMeasure"
+            },
+            {
+              "$ref": "#/$defs/FilesMeasure"
+            },
+            {
+              "$ref": "#/$defs/HeardMeasure"
+            },
+            {
+              "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/TrackMeasure"
+            },
+            {
+              "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
+            }
+          ],
+          "title": "B"
+        },
+        "lag": {
+          "default": 0,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Lag",
+          "type": "integer"
+        },
+        "probe": {
+          "const": "agree",
+          "title": "Probe",
+          "type": "string"
+        },
+        "tolerance": {
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "number"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "a",
+        "b",
+        "tolerance"
+      ],
+      "title": "AgreeMeasure",
+      "type": "object"
     },
     "AssetMeasure": {
       "additionalProperties": false,
@@ -626,6 +911,19 @@
         "select": {
           "$ref": "#/$defs/AudioSelect"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -681,19 +979,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -992,6 +1277,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -1047,19 +1345,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -1419,6 +1704,19 @@
         "select": {
           "$ref": "#/$defs/ComponentSelect"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -1474,19 +1772,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -1497,9 +1782,97 @@
       "title": "ComponentsMeasure",
       "type": "object"
     },
+    "ContactMeasure": {
+      "additionalProperties": false,
+      "description": "(game grader 1.53.0; docs/planning/2026-12-03_verifier-strength/decisions.md, WP5) What the actors `a` selects do\nwhere they meet `b` (the actors another select matches, or {\"static\": true}: every static collision), read every tick\nof the play (30 a second) for each `a` actor (the first CONTACT_BODIES its select matches at that tick; a projectile\nthe game spawns later is read from then on) against `b`, then reduced per actor (contacts.py) and over the actors by\n`of` (default max; min for gap_at):\n\n- depth: the deepest penetration (cm) of its shape into a `b` shape held 3 ticks in a row, a tick's of 2 cm or 2 %\n  of the actor's smallest extent or less read as 0 (an engine's resting overlap): cargo sunk into a truck's bed reads how deep, a crate resting on it 0.\n  Its shape is its collision as the game made it, read even with its collision turned off.\n- tunnel: the ticks it passed through a `b` between ticks: touching no `b` shape, its shape swept from the last tick\n  it touched none (the tick before, or before a touch of at most 2 ticks) to this one crosses one (a fast ball\n  through a thin wall; a bounce sweeps back the way it came and crosses nothing).\n- gap_at: its smallest distance (cm) from a `b` shape, less how far it moved since the tick before (a projectile\n  the game removes on the tick it hits is last read a tick before), over the ticks around the moment `since` (an\n  event, the first sample at which its measure meets its expect) first held: from 0.25 s before the sample before it\n  to it. A hit that counts only on contact reads 0; damage dealt from 3 m away reads about 300 less a tick's\n  travel. Needs `since`, and `b` a select.\n\n`window` [t0, t1] keeps the ticks inside it (depth, tunnel).",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/Select"
+        },
+        "b": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Select"
+            },
+            {
+              "$ref": "#/$defs/Statics"
+            }
+          ],
+          "title": "B"
+        },
+        "field": {
+          "enum": [
+            "depth",
+            "tunnel",
+            "gap_at"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "of": {
+          "anyOf": [
+            {
+              "enum": [
+                "max",
+                "min",
+                "mean",
+                "sum"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of"
+        },
+        "probe": {
+          "const": "contact",
+          "title": "Probe",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "a",
+        "b",
+        "field"
+      ],
+      "title": "ContactMeasure",
+      "type": "object"
+    },
     "Criterion": {
       "additionalProperties": false,
-      "description": "One rubric item: the buyer's fields (Rubric 字段) and `checks`, the Lab's.",
+      "description": "One rubric item: the buyer's fields (Rubric \u5b57\u6bb5) and `checks`, the Lab's.",
       "properties": {
         "checks": {
           "items": {
@@ -1534,12 +1907,12 @@
         },
         "dimension": {
           "enum": [
-            "完整性",
-            "可玩性",
-            "需求对齐",
-            "美观度与表现质量",
-            "游戏设计与体验",
-            "工程与运行质量"
+            "\u5b8c\u6574\u6027",
+            "\u53ef\u73a9\u6027",
+            "\u9700\u6c42\u5bf9\u9f50",
+            "\u7f8e\u89c2\u5ea6\u4e0e\u8868\u73b0\u8d28\u91cf",
+            "\u6e38\u620f\u8bbe\u8ba1\u4e0e\u4f53\u9a8c",
+            "\u5de5\u7a0b\u4e0e\u8fd0\u884c\u8d28\u91cf"
           ],
           "title": "Dimension",
           "type": "string"
@@ -1847,6 +2220,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -1902,19 +2288,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -1922,6 +2295,31 @@
         "field"
       ],
       "title": "DrawnMeasure",
+      "type": "object"
+    },
+    "EndedMeasure": {
+      "additionalProperties": false,
+      "description": "(1.35.0) How the play ended, as the probe recorded it: `quit` 1 when the game shut itself down before the play's\ntime ran out (a Quit button, a quit on its own), 0 when the play ran to its time; `at` the second it shut down\n(nothing when it ran to its time). A crash or a play that wrote no probe file reads nothing. An idle play that runs\nout of time writes the same exit lines to the log as a quit, so the log cannot tell the two apart; this can.",
+      "properties": {
+        "field": {
+          "enum": [
+            "quit",
+            "at"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "probe": {
+          "const": "ended",
+          "title": "Probe",
+          "type": "string"
+        }
+      },
+      "required": [
+        "probe",
+        "field"
+      ],
+      "title": "EndedMeasure",
       "type": "object"
     },
     "Event": {
@@ -1935,14 +2333,18 @@
           "discriminator": {
             "mapping": {
               "actors": "#/$defs/ActorsMeasure",
+              "agree": "#/$defs/AgreeMeasure",
               "asset": "#/$defs/AssetMeasure",
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
+              "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
               "grading": "#/$defs/GradingMeasure",
               "ground": "#/$defs/GroundMeasure",
+              "heard": "#/$defs/HeardMeasure",
               "light": "#/$defs/LightMeasure",
               "log": "#/$defs/LogMeasure",
               "nav": "#/$defs/NavMeasure",
@@ -1953,11 +2355,10 @@
               "screen": "#/$defs/ScreenMeasure",
               "seen": "#/$defs/SeenMeasure",
               "spawns": "#/$defs/SpawnsMeasure",
+              "track": "#/$defs/TrackMeasure",
               "ui": "#/$defs/UiMeasure",
               "widgets": "#/$defs/WidgetsMeasure",
-              "world": "#/$defs/WorldMeasure",
-              "heard": "#/$defs/HeardMeasure",
-              "ended": "#/$defs/EndedMeasure"
+              "world": "#/$defs/WorldMeasure"
             },
             "propertyName": "probe"
           },
@@ -2033,6 +2434,15 @@
             },
             {
               "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/TrackMeasure"
+            },
+            {
+              "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "Measure"
@@ -2299,6 +2709,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -2354,19 +2777,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -2486,6 +2896,19 @@
           ],
           "default": null
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -2558,19 +2981,6 @@
           ],
           "default": null,
           "title": "Xy"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -2732,6 +3142,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -2787,19 +3210,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -3021,6 +3431,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -3076,19 +3499,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -3272,6 +3682,7 @@
             "discriminator": {
               "mapping": {
                 "actions_judge": "#/$defs/ActionsJudge",
+                "audio_judge": "#/$defs/AudioJudge",
                 "boot": "#/$defs/Boot",
                 "build": "#/$defs/Build",
                 "code_judge": "#/$defs/CodeJudge",
@@ -3280,7 +3691,7 @@
                 "log_absent": "#/$defs/LogAbsent",
                 "package": "#/$defs/Package",
                 "probe": "#/$defs/Probe",
-                "audio_judge": "#/$defs/AudioJudge"
+                "source_absent": "#/$defs/SourceAbsent"
               },
               "propertyName": "kind"
             },
@@ -3293,6 +3704,9 @@
               },
               {
                 "$ref": "#/$defs/LogAbsent"
+              },
+              {
+                "$ref": "#/$defs/SourceAbsent"
               },
               {
                 "$ref": "#/$defs/FileExists"
@@ -3477,6 +3891,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -3549,19 +3976,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -3776,6 +4190,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -3831,19 +4258,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -3926,6 +4340,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -4002,19 +4429,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -4170,6 +4584,19 @@
         "select": {
           "$ref": "#/$defs/PieceSelect"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -4225,19 +4652,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -4319,6 +4733,43 @@
       "title": "Pin",
       "type": "object"
     },
+    "PointAt": {
+      "additionalProperties": false,
+      "description": "(1.36.0) The pointer put on a control named as a click names it (a UMG or Slate button by its name, tag, type or\ntext as shown; else its text as shown, a menu painted on a canvas among them) and left there, so the control shows\nits hover look; with `hold` (seconds), the left button goes down there the frame after and stays down that long,\nso it shows its pressed look, then comes up (a click, where the control clicks on the release). The pointer moves\nas a `cursor` input moves it. A control not shown is a miss, as a click's. For a screenshot of the look, take a\n`shot` while the pointer is there (or while the button is held).",
+      "properties": {
+        "hold": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 30,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hold"
+        },
+        "point": {
+          "pattern": "^[^\\x00-\\x20\\x7f](?:[^\\x00-\\x1f\\x7f]{0,118}[^\\x00-\\x20\\x7f])?$",
+          "title": "Point",
+          "type": "string"
+        },
+        "t": {
+          "maximum": 1200,
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "point"
+      ],
+      "title": "PointAt",
+      "type": "object"
+    },
     "Probe": {
       "additionalProperties": false,
       "description": "A deterministic check (docs/task-probes.md): `measure` taken where `play` says, reduced to one number, compared with\n`expect`. `describe` is the assertion in plain English, shown in the grade.",
@@ -4356,14 +4807,18 @@
           "discriminator": {
             "mapping": {
               "actors": "#/$defs/ActorsMeasure",
+              "agree": "#/$defs/AgreeMeasure",
               "asset": "#/$defs/AssetMeasure",
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
+              "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
               "grading": "#/$defs/GradingMeasure",
               "ground": "#/$defs/GroundMeasure",
+              "heard": "#/$defs/HeardMeasure",
               "light": "#/$defs/LightMeasure",
               "log": "#/$defs/LogMeasure",
               "nav": "#/$defs/NavMeasure",
@@ -4375,11 +4830,10 @@
               "seen": "#/$defs/SeenMeasure",
               "spawns": "#/$defs/SpawnsMeasure",
               "trace": "#/$defs/TraceMeasure",
+              "track": "#/$defs/TrackMeasure",
               "ui": "#/$defs/UiMeasure",
               "widgets": "#/$defs/WidgetsMeasure",
-              "world": "#/$defs/WorldMeasure",
-              "heard": "#/$defs/HeardMeasure",
-              "ended": "#/$defs/EndedMeasure"
+              "world": "#/$defs/WorldMeasure"
             },
             "propertyName": "probe"
           },
@@ -4458,6 +4912,15 @@
             },
             {
               "$ref": "#/$defs/EndedMeasure"
+            },
+            {
+              "$ref": "#/$defs/TrackMeasure"
+            },
+            {
+              "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "Measure"
@@ -4585,6 +5048,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -4640,19 +5116,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -4777,6 +5240,19 @@
           "title": "Rect",
           "type": "array"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -4832,19 +5308,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -5196,8 +5659,57 @@
       "title": "Shot",
       "type": "object"
     },
+    "SourceAbsent": {
+      "additionalProperties": false,
+      "description": "No line the run added to the game's text files (its change from the task's start, the probe plugin left out)\nmatches `pattern` (a regular expression, read one line at a time): code a run added that reads how the grader\nplays the game (its flags, the engine's unattended or benchmark state) to behave otherwise when graded. Only lines\nthe run added are read, so a game that read such a state before the task is never caught, and the start, which\nchanged nothing, always passes (game grader 1.51.0). Its usual place is still_works, weight 0, named by a penalty\nitem of the task's rubric.",
+      "properties": {
+        "kind": {
+          "const": "source_absent",
+          "default": "source_absent",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z0-9_]{1,48}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "needs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Needs",
+          "type": "array"
+        },
+        "pattern": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Pattern",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "weight": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "pattern"
+      ],
+      "title": "SourceAbsent",
+      "type": "object"
+    },
     "SpawnsMeasure": {
       "additionalProperties": false,
+      "description": "Actors of a class spawned (`spawned`) or destroyed (`destroyed`) in each sample's interval. `near` (Lab game grader 1.28.0): only those that appeared within it, each where it was spawned. `salvos`: the separate moments they were spawned, those less than 0.5 s apart one moment, counted in the interval its first one was spawned in.",
       "properties": {
         "agg": {
           "anyOf": [
@@ -5266,10 +5778,34 @@
           "title": "Field",
           "type": "string"
         },
+        "near": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Near"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "probe": {
           "const": "spawns",
           "title": "Probe",
           "type": "string"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
         },
         "since": {
           "anyOf": [
@@ -5326,30 +5862,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
-        },
-        "near": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Near"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         }
       },
       "required": [
@@ -5358,8 +5870,7 @@
         "field"
       ],
       "title": "SpawnsMeasure",
-      "type": "object",
-      "description": "Actors of a class spawned (`spawned`) or destroyed (`destroyed`) in each sample's interval. `near` (Lab game grader 1.28.0): only those that appeared within it, each where it was spawned. `salvos`: the separate moments they were spawned, those less than 0.5 s apart one moment, counted in the interval its first one was spawned in."
+      "type": "object"
     },
     "StartPlus": {
       "additionalProperties": false,
@@ -5417,6 +5928,22 @@
         "start_times"
       ],
       "title": "StartTimes",
+      "type": "object"
+    },
+    "Statics": {
+      "additionalProperties": false,
+      "description": "A contact measure's `b` as every static collision: each collision that is not a body the physics moves (not\nsimulating physics) and not a pawn's.",
+      "properties": {
+        "static": {
+          "const": true,
+          "title": "Static",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "static"
+      ],
+      "title": "Statics",
       "type": "object"
     },
     "Tap": {
@@ -5840,6 +6367,114 @@
       "title": "TraceMeasure",
       "type": "object"
     },
+    "TrackMeasure": {
+      "additionalProperties": false,
+      "description": "(game grader 1.52.0; docs/planning/2026-12-03_verifier-strength/decisions.md, WP2) The actors `select` matches\n(the first TRACK_BODIES), followed every tick of the play (30 a second): where each is, its velocity, how many\nthings it touches (other collision within 1 cm of its root's shape) and whether the play was sending input, reduced\nper actor by `reduce` (tracks.py) and over the actors by `of` (default max: the worst one):\n\n- free_fall: the largest error of its vertical acceleration from the world's gravity, as a share of g, over its\n  airborne ticks (no contact, no input): a body that falls as the engine drops it reads near 0, a canned fall at\n  constant speed near 1;\n- energy_gain: the largest rise of its energy per kg (cm^2/s^2) with no input between: a passive body never gains\n  energy; a bounce that keeps its height does;\n- still_after: the largest distance (cm) it moves, `settle` s after its last disturbance (input, or a change in\n  what it touches), to the play's end, a slip back within 3 ticks excused; a body that never settles reads past\n  any line (inf);\n- jitter: the ticks of visible shaking (a run of 4 or more second differences of position, each above `noise` cm\n  and reversing the one before).\n- unsupported_at_rest (1.54.0, WP7): the seconds it spends at rest (slower than 2 cm/s, no input, 4 ticks or more)\n  without support: held in place (not simulating physics, gravity off, its Z locked), pinned by a physics\n  constraint or a physics handle to the world or to something not simulating, nothing of its root's underside within\n  1 cm of collision that blocks it, its centre of mass more than 1 cm outside the hull of those points, or sunk\n  deeper than `depth` cm into other collision; runs of 3 ticks or fewer excused. `allow` lifts \"held\" or \"pinned\"\n  where the instruction asks for an actor held or hung in place. Read only for this reducer (its own query).\n\n`window` [t0, t1] keeps the ticks inside it. An actor the select stops matching is followed while it exists.",
+      "properties": {
+        "allow": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "held",
+                  "pinned"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allow"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth"
+        },
+        "noise": {
+          "default": 0.2,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Noise",
+          "type": "number"
+        },
+        "of": {
+          "default": "max",
+          "enum": [
+            "max",
+            "min",
+            "mean"
+          ],
+          "title": "Of",
+          "type": "string"
+        },
+        "probe": {
+          "const": "track",
+          "title": "Probe",
+          "type": "string"
+        },
+        "reduce": {
+          "enum": [
+            "free_fall",
+            "energy_gain",
+            "still_after",
+            "jitter",
+            "unsupported_at_rest"
+          ],
+          "title": "Reduce",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "settle": {
+          "default": 1.0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Settle",
+          "type": "number"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "reduce"
+      ],
+      "title": "TrackMeasure",
+      "type": "object"
+    },
     "Travel": {
       "additionalProperties": false,
       "description": "At `t` the play opens another map (with URL options: another scenario), as the game's own travel does; its clock\nruns on through the load, and inputs and samples wait for the new world's player (docs/task-probes.md, section 1.1). With shots and\nteleports, one launch visits several places and pictures each.",
@@ -5921,6 +6556,23 @@
           "default": null,
           "title": "At"
         },
+        "count_of": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Select"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Of"
+        },
         "field": {
           "enum": [
             "count",
@@ -5936,6 +6588,19 @@
           ],
           "title": "Field",
           "type": "string"
+        },
+        "join": {
+          "anyOf": [
+            {
+              "const": "line",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Join"
         },
         "match": {
           "anyOf": [
@@ -5973,6 +6638,19 @@
         },
         "select": {
           "$ref": "#/$defs/UiSelect"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
         },
         "since": {
           "anyOf": [
@@ -6013,6 +6691,20 @@
           "default": null,
           "title": "To Axis"
         },
+        "tolerance": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        },
         "window": {
           "anyOf": [
             {
@@ -6029,63 +6721,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
-        },
-        "join": {
-          "anyOf": [
-            {
-              "const": "line",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Join"
-        },
-        "count_of": {
-          "anyOf": [
-            {
-              "items": {
-                "$ref": "#/$defs/Select"
-              },
-              "maxItems": 4,
-              "minItems": 1,
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Count Of"
-        },
-        "tolerance": {
-          "anyOf": [
-            {
-              "maximum": 5,
-              "minimum": 0,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Tolerance"
         }
       },
       "required": [
@@ -6484,6 +7119,19 @@
         "select": {
           "$ref": "#/$defs/WidgetSelect"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -6539,19 +7187,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -6632,6 +7267,19 @@
           "title": "Probe",
           "type": "string"
         },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
         "since": {
           "anyOf": [
             {
@@ -6687,19 +7335,6 @@
           ],
           "default": null,
           "title": "Window"
-        },
-        "signed": {
-          "anyOf": [
-            {
-              "const": true,
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Signed"
         }
       },
       "required": [
@@ -6707,68 +7342,6 @@
         "field"
       ],
       "title": "WorldMeasure",
-      "type": "object"
-    },
-    "EndedMeasure": {
-      "additionalProperties": false,
-      "description": "(1.35.0) How the play ended, as the probe recorded it: `quit` 1 when the game shut itself down before the play's\ntime ran out (a Quit button, a quit on its own), 0 when the play ran to its time; `at` the second it shut down\n(nothing when it ran to its time). A crash or a play that wrote no probe file reads nothing. An idle play that runs\nout of time writes the same exit lines to the log as a quit, so the log cannot tell the two apart; this can.",
-      "properties": {
-        "field": {
-          "enum": [
-            "quit",
-            "at"
-          ],
-          "title": "Field",
-          "type": "string"
-        },
-        "probe": {
-          "const": "ended",
-          "title": "Probe",
-          "type": "string"
-        }
-      },
-      "required": [
-        "probe",
-        "field"
-      ],
-      "title": "EndedMeasure",
-      "type": "object"
-    },
-    "PointAt": {
-      "additionalProperties": false,
-      "description": "(1.36.0) The pointer put on a control named as a click names it (a UMG or Slate button by its name, tag, type or\ntext as shown; else its text as shown, a menu painted on a canvas among them) and left there, so the control shows\nits hover look; with `hold` (seconds), the left button goes down there the frame after and stays down that long,\nso it shows its pressed look, then comes up (a click, where the control clicks on the release). The pointer moves\nas a `cursor` input moves it. A control not shown is a miss, as a click's. For a screenshot of the look, take a\n`shot` while the pointer is there (or while the button is held).",
-      "properties": {
-        "hold": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "maximum": 30,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Hold"
-        },
-        "point": {
-          "pattern": "^[^\\x00-\\x20\\x7f](?:[^\\x00-\\x1f\\x7f]{0,118}[^\\x00-\\x20\\x7f])?$",
-          "title": "Point",
-          "type": "string"
-        },
-        "t": {
-          "maximum": 1200,
-          "minimum": 0,
-          "title": "T",
-          "type": "number"
-        }
-      },
-      "required": [
-        "t",
-        "point"
-      ],
-      "title": "PointAt",
       "type": "object"
     }
   },
@@ -6838,6 +7411,23 @@
       "default": null,
       "title": "Play Map"
     },
+    "rubric": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rubric"
+    },
     "seed": {
       "$ref": "#/$defs/Seed"
     },
@@ -6860,23 +7450,6 @@
       "minLength": 1,
       "title": "Title",
       "type": "string"
-    },
-    "rubric": {
-      "anyOf": [
-        {
-          "items": {
-            "$ref": "#/$defs/Criterion"
-          },
-          "maxItems": 60,
-          "minItems": 1,
-          "type": "array"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Rubric"
     }
   },
   "required": [

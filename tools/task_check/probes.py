@@ -17,7 +17,7 @@ import json
 import math
 import re
 
-from . import tasks
+from . import contacts, tasks, tracks
 
 QUERIES_FORMAT = "game-probe-queries/1"
 EVERY = 0.5  # seconds between samples
@@ -93,6 +93,14 @@ def needs(measure):
                  **({"agent": measure["agent"]} if measure.get("agent") is not None else {})}]
     if probe == "heard":  # (Lab game grader 1.26.0) one a play: the mix's 50 ms blocks hold every field
         return [{"kind": "heard"}]
+    if probe == "track":
+        # (Lab game grader 1.54.0) unsupported_at_rest's query reads its bodies' support too: its own query
+        return [{"kind": "track", "select": measure["select"],
+                 **({"support": True} if measure["reduce"] == "unsupported_at_rest" else {})}]
+    if probe == "agree":
+        return needs(measure["a"]) + needs(measure["b"])
+    if probe == "contact":  # (Lab game grader 1.53.0) its a bodies read against b every tick
+        return [{"kind": "contact", "a": measure["a"], "b": measure["b"]}]
     return []  # log
 
 
@@ -1129,6 +1137,12 @@ def _measured(measure, probe, log=""):
         if measure["field"] == "quit":
             return (1.0 if how == "shutdown" else 0.0), None
         return (ended(probe), None) if how == "shutdown" else (None, "the play ran to its time: it never quit")
+    if measure["probe"] == "track":
+        return track_value(measure, probe)
+    if measure["probe"] == "agree":
+        return agree_value(measure, probe)
+    if measure["probe"] == "contact":
+        return contact_value(measure, probe)
     since = None
     if measure.get("since") is not None:  # its window and `at` count from its event; no event, no value
         since, why = event_time(measure["since"], probe)
@@ -1550,3 +1564,86 @@ def _reduce_asset(measure, result):
 
 def fmt(value):
     return "nothing" if value is None else f"{value:.6g}"
+
+
+UP, METRES = 2, 0.01
+
+
+def track_value(measure, probe, up=UP, scale=METRES):
+    """(a track measure as one number, or None; why none), as the Unreal grader reads one (game_grader.tracks): each
+    object's frames (a sample's rows: {name, frames [[t, x, y, z, vx, vy, vz, contacts, input]]}, its gravity in m/s^2)
+    reduced, then combined over the objects by `of`. A Unity track is in metres already."""
+    bodies, gravity = {}, None
+    for s in _samples(probe, query_id(needs(measure)[0])):
+        g = s.get("gravity")
+        if isinstance(g, int | float) and not isinstance(g, bool) and math.isfinite(g) and g > 0:
+            gravity = g * scale
+        for r in s.get("rows") or []:
+            if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("frames"), list):
+                bodies.setdefault(r["name"], []).extend(r["frames"])
+    if not bodies:
+        return None, "no object followed (its select matched nothing, or the play took no sample)"
+    reducer = measure["reduce"]
+    if gravity is None and reducer in ("free_fall", "energy_gain"):
+        return None, "the play told no gravity"
+    window = measure.get("window")
+    values = []
+    for rows in bodies.values():
+        frames = tracks.frames(rows, up, scale)
+        if window is not None:
+            frames = [f for f in frames if window[0] <= f["t"] <= window[1]]
+        value = tracks.reduce(reducer, frames, gravity, settle=measure.get("settle", 1.0),
+                              noise=measure.get("noise", 0.002) * scale, allow=measure.get("allow") or (),
+                              depth=tracks.SINK if measure.get("depth") is None else measure["depth"] * scale)
+        if value is None:
+            if reducer == "unsupported_at_rest":
+                return None, "a followed object has fewer than 3 valid frames in the window, or no support read"
+            return None, "a followed object has fewer than 3 valid frames in the window"
+        values.append(value * {"still_after": 1 / scale, "energy_gain": 1 / (scale * scale)}.get(reducer, 1.0))
+    if not values:
+        return None, "no object was followed for 3 frames or more in the window"
+    of = measure.get("of", "max")
+    return (max(values) if of == "max" else min(values) if of == "min" else sum(values) / len(values)), None
+
+
+def agree_value(measure, probe):
+    """(an agree measure's share of agreeing samples, or None; why none): a's series and b's, sample by sample, a's
+    samples inside the window."""
+    a, b = series(measure["a"], probe), series(measure["b"], probe)
+    found = tracks.agree_series(a, b, measure["tolerance"], measure.get("lag", 0), measure.get("window"))
+    if found is None:
+        return None, f"no samples in the window (the play ended at {fmt(ended(probe))} s)"
+    return found, None
+
+
+def contact_value(measure, probe, scale=0.01):
+    """(a contact measure as one number in the engine's units (cm), or None; why none), as the Lab's grader reads
+    one (game_grader.contacts): each a body's frames (a sample's rows: {name, frames [[t, depth, size, gap, tunnel,
+    step]]}) reduced, then combined over the bodies by `of` (max; min for gap_at)."""
+    bodies = {}
+    for s in _samples(probe, query_id(needs(measure)[0])):
+        for r in s.get("rows") or []:
+            if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("frames"), list):
+                bodies.setdefault(r["name"], []).extend(r["frames"])
+    if not bodies:
+        return None, "no body read (its a select matched nothing, or the play took no sample)"
+    field, near = measure["field"], None
+    if field == "gap_at":
+        at, why = event_time(measure["since"], probe)
+        if at is None:
+            return None, why
+        near = contacts.around(at, [t for t, _ in series(measure["since"]["measure"], probe)])
+    window, values = measure.get("window"), []
+    for name, rows in bodies.items():
+        found = contacts.frames(rows, scale)
+        if not found:
+            return None, f"body {name}'s contact frames are unreadable"
+        if window is not None:
+            found = [f for f in found if window[0] <= f["t"] <= window[1]]
+        value = contacts.reduce(field, found, near)
+        if value is not None:
+            values.append(value if field == "tunnel" else value / scale)
+    if not values:
+        return None, ("no body was within reach of b around its event" if field == "gap_at"
+                      else "no body was read in the window")
+    return contacts.combine(values, measure.get("of") or ("min" if field == "gap_at" else "max")), None

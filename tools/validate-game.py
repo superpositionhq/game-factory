@@ -1546,6 +1546,50 @@ def when_errors(n, pname, inputs):
     return errs
 
 
+
+RELATION_UNSAMPLED = ('log', 'seen', 'track', 'agree', 'contact', 'asset', 'files', 'heard', 'ended', 'trace')
+RELATION_AUDIO = ("sounds", "repeats", "waves")
+
+def relation_errors(n, measure):
+    """A track or agree measure's rules beyond the schema (Lab game grader 1.52.0): its `window` [t0, t1] with
+    0 <= t0 < t1 <= PLAY_SECONDS; an agree measure's a and b each a measure the play samples (never log, seen, track
+    or agree, nor audio's sounds, repeats or waves), with no window, at, agg or since of their own."""
+    errs = []
+    window = measure.get('window')
+    if isinstance(window, list) and len(window) == 2 and all(isinstance(v, (int, float)) for v in window) \
+            and not 0 <= window[0] < window[1] <= PLAY_SECONDS:
+        errs.append(f'check {n}: a window is [t0, t1] with 0 <= t0 < t1 <= {PLAY_SECONDS}')
+    if measure.get('probe') == 'track' and measure.get('reduce') != 'unsupported_at_rest' \
+            and (measure.get('allow') is not None or measure.get('depth') is not None):
+        errs.append(f'check {n}: allow and depth go only with reduce unsupported_at_rest')
+    if measure.get('probe') != 'agree':
+        return errs
+    for side in ('a', 'b'):
+        m = measure.get(side) if isinstance(measure.get(side), dict) else {}
+        if m.get('probe') in RELATION_UNSAMPLED or (m.get('probe') == 'audio' and m.get('field') in RELATION_AUDIO):
+            errs.append(f"check {n}: an agree measure's {side} is a measure the play samples (never log, seen, track "
+                        "or agree, nor audio's sounds, repeats or waves)")
+        own = [k for k in ('window', 'at', 'agg', 'since') if m.get(k) is not None]
+        if own:
+            errs.append(f"check {n}: an agree measure's {side} takes no {', '.join(own)} of its own: it is read sample "
+                        'by sample')
+    return errs
+
+def contact_errors(n, measure):
+    """A contact measure's rules beyond the schema (Lab game grader 1.53.0): gap_at needs `since` (the moment it is read
+    at) and `b` a select, and takes no window; `since` goes only with gap_at."""
+    errs = []
+    gap_at = measure.get('field') == 'gap_at'
+    b = measure.get('b') if isinstance(measure.get('b'), dict) else {}
+    if gap_at and (measure.get('since') is None or b.get('static')):
+        errs.append(f"check {n}: a contact measure's gap_at needs `since` (the moment it is read at) and `b` a select")
+    if gap_at and measure.get('window') is not None:
+        errs.append(f"check {n}: a contact measure's gap_at is read around its event, with no window")
+    if not gap_at and measure.get('since') is not None:
+        errs.append(f'check {n}: a contact measure takes `since` only with gap_at')
+    return errs
+
+
 def probe_errors(c, seed, ref, plays):
     """A probe check's rules beyond the schema (docs/task-probes.md):
     asset measures only with play "editor" and trace measures only with play "trace"; an asset measure's select takes
@@ -1565,6 +1609,10 @@ def probe_errors(c, seed, ref, plays):
     measure = c.get('measure') if isinstance(c.get('measure'), dict) else {}
     expect = c.get('expect') if isinstance(c.get('expect'), dict) else {}
     probe = measure.get('probe')
+    if probe in ('track', 'agree', 'contact'):
+        errs.extend(relation_errors(n, measure))
+    if probe == 'contact':
+        errs.extend(contact_errors(n, measure))
     pname = play if isinstance(play, str) else (play.get('name') if isinstance(play, dict) else None)
     if (probe == 'asset') != (pname == 'editor'):
         errs.append(f'check {n}: asset measures are taken by the editor pass (play "editor"), and it takes nothing else')
@@ -1657,6 +1705,11 @@ def task_semantic_errors(t):
                 errs.append(f'check {n}: a before/after judge needs a seed')
             if k == 'judge' and c.get('reference') and not ref:
                 errs.append(f'check {n}: a reference judge needs seed.reference')
+            if k == 'source_absent':
+                try:
+                    re.compile(c.get('pattern') or '')
+                except re.error as e:
+                    errs.append(f"check {n}: {c.get('pattern')!r} isn't a regular expression ({e})")
             if n in seen:
                 errs.append(f'check {n} is named twice')
             missing = [x for x in (c.get('needs') or []) if x not in seen]
