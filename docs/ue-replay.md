@@ -30,11 +30,10 @@ Three records cover this, and the replay uses all three:
 | `workflow.jsonl` | what each script run did (rows with `source.script`, time, `status`, params such as piece counts) |
 | `.recording/<game>/actions.jsonl` | the agent's tool calls in order: every script run (with the command line and its output), every `Write`/`Edit` of a file, every shell copy |
 
-In liaozhai-night (`2cf1aa2`), for example, the four chapter maps are created from empty levels by
-`build_level_L1…L3*.py` and `build_level_MainMenu*.py`. They call `LevelEditorSubsystem.new_level`, then
-`EditorActorSubsystem.spawn_actor_from_class` for every wall piece, temple hall, rock, card and lantern. They also
-create moonlight, sky light, height fog with volumetric fog, an ink-wash post-process volume, nav bounds, point
-lights and Niagara actors, plus gameplay actors (encounters, barriers, shrines, prompts, exits, bot waypoints).
+In a typical game, for example, the level maps are created from empty levels by `build_level_<name>.py` scripts.
+They call `LevelEditorSubsystem.new_level`, then `EditorActorSubsystem.spawn_actor_from_class` for every wall piece,
+building, rock and prop. They also create a directional light, sky light, height fog, a post-process volume, nav
+bounds, point lights and Niagara actors, plus gameplay actors (encounters, barriers, pickups, exits, bot waypoints).
 The store packs supply meshes, never maps. So the world is built here, not inherited. That is what makes world
 building first-class in this replay.
 
