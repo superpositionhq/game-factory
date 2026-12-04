@@ -992,7 +992,11 @@ class Example(unittest.TestCase):
         os.makedirs(os.path.join(repo, 'Tasks'))
         with open(os.path.join(repo, 'Tasks', task['name'] + '.json'), 'w', encoding='utf-8') as f:
             json.dump(task, f, indent=2)
-        git('add', 'Tasks')
+        # The skill example is a historical untagged task, independent of the test execution date.
+        with open(os.path.join(repo, 'tasks-workflow.jsonl'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'op': 'task.write', 'target': f'Tasks/{task["name"]}.json',
+                               'time': '2026-11-20T10:00:00Z'}) + '\n')
+        git('add', 'Tasks', 'tasks-workflow.jsonl')
         git('commit', '-q', '-m', 'tasks')
         git('checkout', '-q', '-f', 'main')
         rep = vg.Report()
