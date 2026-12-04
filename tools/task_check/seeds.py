@@ -18,6 +18,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from . import source
+
 LFS_POINTER = re.compile(rb"^version https://git-lfs\.github\.com/spec/v1\noid sha256:([0-9a-f]{64})\nsize (\d+)\n")
 POINTER_MAX = 300  # bytes: a Git LFS pointer is smaller (about 130)
 PLUGIN = "Plugins/TaskProbe"
@@ -160,6 +162,7 @@ def add_probe(project):
     """Add the TaskProbe plugin to `project` as its own folder under Plugins/. Raises WrongEngine when the project
     isn't a UE 5.7 project: a task starts from a commit that builds on 5.7 as committed."""
     project = Path(project)
+    source.remember(project)  # what a source_absent check reads of the copy: its files before the probe's
     engine = engine_of(project)
     if engine != ENGINE:
         raise WrongEngine(f"{uproject(project).name} is a UE {engine or '?'} project: a task's commits must be UE "

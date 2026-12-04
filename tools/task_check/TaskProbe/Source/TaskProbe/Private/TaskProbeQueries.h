@@ -324,6 +324,27 @@ struct FPartState
 	FBox Local = FBox(ForceInit);
 	TArray<FVector> Bones;
 };
+
+/** One shape of an actor in the world (contact, game grader 1.53.0): a box, a sphere or a capsule and where it is. */
+struct FContactShape
+{
+	FCollisionShape Shape;
+	FTransform At;
+};
+
+/** A contact query's a actor (game grader 1.53.0): its frames since the previous sample, its smallest extent, its shapes
+ *  at the last tick it touched no b (Last; empty when none, or after a long touch) and the ticks it has touched b since. */
+struct FContactBody
+{
+	FObjectKey Key;
+	FString Name;
+	double Size = 0.0;
+	int32 Run = 0;
+	bool bAt = false;  // it was read at a tick before (At holds where)
+	FVector At = FVector::ZeroVector;
+	TArray<FContactShape> Last;
+	TArray<TSharedPtr<FJsonValue>> Frames;
+};
 }
 
 class FTaskProbeQueries
@@ -351,6 +372,16 @@ public:
 	/** Every frame of the play, before the world ticks (only with an audio query): the sounds that started since the
 	 *  last frame, at play time T (audio's started fields). */
 	void Listen(UWorld* World, double T);
+	/** Every tick of the play's clock (only with a track query, game grader 1.52.0): each track query's actors read at
+	 *  play time T: place, velocity, what they touch, and whether the play is sending input (bInput). */
+	void Track(UWorld* World, APlayerController* PC, double T, bool bInput);
+	/** A track query is asked: the play tells the queries every tick (Track). */
+	bool Tracks() const { return bHasTrack; }
+	/** Every tick of the play's clock (only with a contact query, game grader 1.53.0): each contact query's a actors read
+	 *  against its b at play time T: how deep they are sunk into it, how far from it, whether they passed through it. */
+	void Contact(UWorld* World, APlayerController* PC, double T);
+	/** A contact query is asked: the play tells the queries every tick (Contact). */
+	bool Contacts() const { return bHasContact; }
 	/** One reading, now, of a shot's `when` (game grader 1.16.0): query `Def` (an actors or widgets query as the
 	 *  queries file names one) sampled once, its rows' `Field` reduced by `Of` (count: how many match; any, all, count,
 	 *  sum, min, max, mean, first of the rows' values; text by `Match`). False when it reads no value. */
@@ -389,6 +420,19 @@ private:
 		int32 Destroyed = 0;
 		bool bPlaces = false;  // spawns (1.28.0): where and when each was spawned, listed with the next sample
 		TArray<TSharedPtr<FJsonValue>> Places;  // spawns: [t, x, y, z] of each since the previous sample (MaxPlaces at most)
+		// frames: consecutive drawn frames from FramesFrom s of the play, FramesCount of them,
+		// each compared with the one before over Rect (pixels whose largest channel moved by more than FramesDiff of
+		// 255), its mean brightness and colour, and the mean colour of Against when given
+		double FramesFrom = 0.0;
+		int32 FramesCount = 120;
+		int32 FramesDiff = 8;
+		bool bAgainst = false;
+		double Against[4] = {0.0, 0.0, 1.0, 1.0};
+		TArray<uint8> FramesPrev;  // the previous frame's pixels in Rect (R, G, B)
+		TArray<double> FramesChanged;  // per frame after the first: the share of Rect's pixels that changed
+		TArray<double> FramesLuma;  // per frame: Rect's mean brightness (Rec. 709 of the drawn 0-255 values)
+		FVector FramesColour = FVector::ZeroVector;  // sum over frames of Rect's mean R, G, B
+		FVector FramesAgainstColour = FVector::ZeroVector;  // sum over frames of Against's mean R, G, B
 		double Rect[4] = {0.0, 0.0, 1.0, 1.0};  // screen: [x0, y0, x1, y1] in viewport fractions
 		double Ground[4] = {0.0, 0.0, 0.0, 0.0};  // ground: [x0, y0, x1, y1] (cm; a point: x0 = x1, y0 = y1)
 		bool bGroundBox = false;  // ground: a box sampled on a grid, else one point
@@ -406,6 +450,14 @@ private:
 		bool bDrawnFirstBase = false;  // drawn: the first sample's mean base colour is known (base_change)
 		FVector DrawnFirstBase = FVector::ZeroVector;
 		TArray<TSharedPtr<FJsonValue>> Samples;
+		bool bTrackFound = false;  // track: its actors were found (at the first tick its select matched any)
+		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
+		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
+		bool bTrackSupport = false;  // track (1.54.0): its frames carry each actor's support (unsupported_at_rest)
+		bool bTrackPinsRead = false;  // track: TrackPins found since the previous sample
+		TArray<TWeakObjectPtr<const UPrimitiveComponent>> TrackPins;  // track: what constraints and physics handles pin
+		TArray<TaskProbe::FContactBody> ContactBodies;  // contact: each a actor read, in the order first read
+		TMap<FObjectKey, FVector> TrackWas;  // track: where each component a followed actor touched was, the tick before
 	};
 
 	void Hook(UWorld* World);
@@ -415,6 +467,7 @@ private:
 	void OnDestroyed(AActor* Actor);
 	void OnViewportRendered(FViewport* Viewport);
 	void ReadScreen(FViewport* Viewport);
+	void ReadFrames(FViewport* Viewport);
 	void OnHudPostRender(AHUD* Hud, UCanvas* DebugCanvas);
 	void FillUi();
 
@@ -435,6 +488,13 @@ private:
 	void SampleRender(FJsonObject& Out);
 	void SamplePad(FJsonObject& Out);
 	void SampleNav(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	// scene composition (the grader): what the checker's scene.py reads frame, sight, clearance, overlap,
+	// coverage and silhouette from
+	void SampleFrame(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleSight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleShapes(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleCoverage(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
+	void SampleSilhouette(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out);
 	void OnPaintBeginWindow(const FSlateWindowElementList& List);
 	void OnPaintEndWindow(const FSlateWindowElementList& List);
 	void OnPaintBeginWidget(const SWidget* Widget, const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Culling, const FSlateWindowElementList& List, int32 Layer);
@@ -464,6 +524,8 @@ private:
 	TSet<FObjectKey> SpinRead;  // spin: the components read this sample
 	TMap<FObjectKey, TaskProbe::FStillTrack> Stills;  // frozen: the actors read last sample, their stillness since
 	TSet<FObjectKey> StillRead;  // frozen: the actors read this sample
+	bool bHasFrames = false;
+	bool bFramesClockStarted = false;
 	double PlayT = 0.0;  // the play's time this frame (Listen), which a spawn's place is stamped with
 	double MinDilation = -1.0;  // world: the lowest global time dilation since the previous sample (-1: no frame yet)
 	bool bPausedSince = false;  // world: the game was paused in a frame since the previous sample
@@ -473,6 +535,10 @@ private:
 	double MaxRumble = -1.0;  // pad: the strongest motor value the player controller drove since the previous sample (-1: no frame yet)
 	int32 MaxRumbleEffects = 0;  // pad: the most force feedback effects playing at once since the previous sample
 	bool bHasPad = false;  // a pad query is asked for: only then is the force feedback read every frame
+	bool bHasTrack = false;  // a track query is asked for: only then are its actors read every tick
+	bool bHasContact = false;  // a contact query is asked for: only then are its actors read every tick
+	void SampleContact(FQuery& Q, FJsonObject& Out);
+	void SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out);
 	// ui: the elements widgets paint themselves, from the game window's Slate draw elements (only with a ui query)
 	FDelegateHandle PaintHandles[5];
 	const FSlateWindowElementList* PaintList = nullptr;  // the game window's element list while it is painted

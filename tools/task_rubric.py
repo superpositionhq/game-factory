@@ -1,15 +1,15 @@
-"""A task's rubric: the buyer's weighted score, as the Lab's game grader 1.45.0 holds it (its game_grader.rubric; the
-Lab's docs/planning/2026-12-03_game-task-rubric/spec.md). Standard library only.
+"""A task's rubric: the rubric's weighted score, as the grader holds it (its game_grader.rubric; the
+grader's docs/planning/2026-12-03_game-task-rubric/spec.md). Standard library only.
 
-A task may carry `rubric` in its grader half: the buyer's items (id, description, dimension, criterion_type,
+A task may carry `rubric` in its grader half: the rubric's items (id, description, dimension, criterion_type,
 criterion_necessity, type, weight, levels for a gradient item), each naming in `checks` the task's checks that give
-its level. The Lab's grade is then the rubric's score:
+its level. The grader's grade is then the rubric's score:
 
     max(0, (sum of positive weight x level + sum of penalty weight x hit) / sum of positive weight)
 
 A positive item's level: binary 1 only when every check of it passed, gradient floor(4 m) / 4 of the share m passed.
 A penalty item's checks pass when its error did not happen: its hit is binary 1 when one failed, gradient floor(4 f) / 4
-of the share f that failed. A Subjective item names one judge check, which the Lab asks for one of its five anchored
+of the share f that failed. A Subjective item names one judge check, which the grader asks for one of its five anchored
 levels three times, the median its level.
 
 errors(task) and warnings(task) are what validate-game says of a task's rubric; score(...) is what a task check reports
@@ -146,7 +146,7 @@ def errors(t):
 
 
 def start_shows_no_progress(found, start_rows):
-    """What makes a rubric task INVALID at its task check, as check names, or None (the Lab's game grader 1.47.0): the
+    """What makes a rubric task INVALID at its task check, as check names, or None (the grader): the
     compared checks the start already passes (a 'must not happen' check in an outcome milestone: a grade never measures
     the start for a literal threshold, so an untouched start would score), else every compared check when the start
     fails none of them, or there is none (every delivery would score 0)."""
@@ -170,7 +170,8 @@ def warnings(t):
 
 
 NO_OUTCOME = ("builds", "boots", "still_works", "quality")  # milestones that hold no outcome
-NOT_FEATURE = ("build", "boot", "log_absent", "package", "file_exists")  # check kinds no feature is shown by
+# check kinds no feature is shown by
+NOT_FEATURE = ("build", "boot", "log_absent", "source_absent", "package", "file_exists")
 
 
 def progress(found, rows):
@@ -185,7 +186,7 @@ def progress(found, rows):
 
 
 def score(found, rows, judged=None):
-    """(score, item levels) of a rubric over a side's check rows ([{name, passed, detail}]), the Lab's sum: a check
+    """(score, item levels) of a rubric over a side's check rows ([{name, passed, detail}]), the grader's sum: a check
     "not run" is unmet for a positive item and no hit for a penalty; one not asked (a judge, here) or unknown is left
     out of its item. `judged`: {judge check: level}, the writer's own scores of the Subjective items."""
     by = {r["name"]: r for r in rows}

@@ -15,15 +15,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 REFS = ("tasks", "origin/tasks")  # where a game's tasks live (validate-game.py TASKS_REFS)
 STILL_WORKS = "still_works"  # the milestone of what a task must leave working (write-tasks section 5)
-RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns", "log",
-           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", "aim")
-SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
-           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", "aim")
-# (Lab game grader 1.51.0) an aim measure's defaults: the side arcs' half width and the clearance outside them
+SCENE = ("frame", "sight", "clearance", "overlap", "spacing", "coverage", "silhouette")  # scene composition (checker)
+RUNTIME = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "frames", "light", "grading", "spawns", "log",
+           "audio", "ground", "ui", "drawn", "world", "render", "files", "pad", "nav", "heard", "ended", "aim", "track",
+           "agree", "contact", *SCENE)
+SAMPLED = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "frames", "light", "grading", "spawns",
+           "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", "aim", *SCENE)
+# (the grader) an aim measure's defaults: the side arcs' half width and the clearance outside them
 # (degrees off square to a gun's heading), the reach [near, far] (cm across the ground), the rise (degrees above the
 # gun) and how far off the line of sight a target's foot may stand (cm)
 AIM = {"beam": 35.0, "clear": 50.0, "reach": [800.0, 9000.0], "rise": 10.0, "hit": 300.0}
-# (Lab game grader 1.26.0) the octave bands' centres (Hz) a heard measure reads the game's mix in
+# (the grader) the octave bands' centres (Hz) a heard measure reads the game's mix in
 HEARD_BANDS = (63, 125, 250, 500, 1000, 2000, 4000, 8000)
 AUDIO_STARTED = ("started", "started_audible")  # counted per sample's interval, summed by default (as spawns)
 AUDIO_NAMED = ("sounds", "repeats", "waves")  # read from the rows of the sounds that started (probes._heard_names)
@@ -187,18 +189,37 @@ def measure(m):
         if kind == "drawn":
             out["near"] = near(out["near"]) if out.get("near") is not None else None
             out["line"] = line(out["line"]) if out.get("line") is not None else None
-        if kind == "aim":  # (Lab game grader 1.51.0) the guns, the targets and what may stand in the way, selected
+        if kind == "aim":  # (the grader) the guns, the targets and what may stand in the way, selected
             out["guns"] = select(out["guns"])
             for k in ("target", "block"):
                 out[k] = select(out[k]) if out.get(k) is not None else None
             for k, v in AIM.items():
                 given = out.get(k)
                 out[k] = _floats(given if given is not None else v) if k == "reach" else float(v if given is None else given)
-            for k in ("above", "lift"):  # (Lab game grader 1.52.0) None when unset
+            for k in ("above", "lift"):  # (the grader) None when unset
                 out[k] = float(out[k]) if out.get(k) is not None else None
         if kind == "nav":
             out["from"], out["to"] = point(out["from"]), point(out["to"])
             out["agent"] = select(out["agent"]) if out.get("agent") is not None else None
+        if kind in SCENE:  # (the grader) scene composition
+            for k in ("select", "to"):
+                if out.get(k) is not None:
+                    out[k] = select(out[k])
+            if out.get("from") is not None:
+                out["from"] = point(out["from"])
+            if kind == "clearance":
+                out.setdefault("of", "min")
+            if kind == "overlap":
+                out["depth"] = float(out.get("depth", 2.0))
+            if kind == "coverage":
+                out["box"] = _floats(out["box"])
+                out["height"] = float(out["height"])
+                out["grid"] = int(out.get("grid", 6))
+                out["above"] = float(out["above"]) if out.get("above") is not None else None
+            if kind == "spacing":
+                out["box"] = _floats(out["box"]) if out.get("box") is not None else None
+                out["plane"] = ({"axis": out["plane"]["axis"], "at": float(out["plane"]["at"])}
+                                if out.get("plane") is not None else None)
     elif kind == "asset":
         for k in ("asset", "map", "select", "match", "to_angle", "to_axis"):
             out.setdefault(k, None)
@@ -213,6 +234,22 @@ def measure(m):
     elif kind == "seen":  # read from a named shot (seen.py), not by the plugin
         for k in ("rect", "match", "agg"):
             out.setdefault(k, None)
+    elif kind == "track":  # (the grader) its objects followed every frame
+        out["select"] = select(out["select"])
+        out.setdefault("of", "max")
+        out.setdefault("window", None)
+        out.setdefault("settle", 1.0)
+        out.setdefault("noise", 0.2)
+    elif kind == "contact":  # (the grader) its a bodies read against b every tick
+        out["a"] = select(out["a"])
+        out["b"] = {"static": True} if out["b"].get("static") else select(out["b"])
+        out.setdefault("of", None)
+        out.setdefault("window", None)
+        out["since"] = event(out["since"]) if out.get("since") is not None else None
+    elif kind == "agree":  # (1.52.0) two sampled measures read together
+        out["a"], out["b"] = measure(out["a"]), measure(out["b"])
+        out.setdefault("lag", 0)
+        out.setdefault("window", None)
     return out
 
 
@@ -277,7 +314,7 @@ def inputs(rows):
             row.update(tap=spot(r["tap"]), finger=int(r.get("finger", 0)))
             if r.get("hold") is not None:
                 row["hold"] = float(r["hold"])
-            row.update({k: True for k in ("optional", "disabled") if r.get(k) is True})  # (Lab game grader 1.50.3)
+            row.update({k: True for k in ("optional", "disabled") if r.get(k) is True})  # (the grader)
         elif "drag" in r:
             row.update(drag=[spot(x) for x in r["drag"]], finger=int(r.get("finger", 0)))
             for k in ("over", "hold"):
@@ -309,6 +346,9 @@ def play(p):
     every, after, continues, fresh, attended, first_on_start, saves)."""
     if isinstance(p, str):
         return p
+    if p.get("rounds") is not None:  # its inputs as written ("$name" values): each round's are filled in (task_rounds)
+        return {**play({**{k: v for k, v in p.items() if k != "rounds"}, "inputs": []}),
+                "inputs": list(p.get("inputs") or []), "rounds": p["rounds"]}
     return {"name": p["name"], "seconds": int(p["seconds"]), "inputs": inputs(p.get("inputs")), "map": p.get("map"),
             "args": list(p.get("args") or []), "every": float(p["every"]) if p.get("every") is not None else None,
             "after": list(p.get("after") or []), "continues": p.get("continues"), "fresh": p.get("fresh") is True,
@@ -333,7 +373,7 @@ SHADOW_ERRORS = "-ShadowVariableErrors"  # UnrealBuildTool's switch (CppCompileW
 
 def build_args(task):
     """The UnrealBuildTool arguments every build of `task` is made with beyond the checker's own: -ShadowVariableErrors
-    when a build check sets `shadow_errors` (Lab game grader 1.23.0), else none."""
+    when a build check sets `shadow_errors` (the grader), else none."""
     return [SHADOW_ERRORS] if any(c.get("kind") == "build" and c.get("shadow_errors") is True
                                   for _, c in checks(task)) else []
 
@@ -354,7 +394,7 @@ def check(c):
     if out.get("kind") == "probe":
         out["play"] = play(out["play"])
         out["measure"] = measure(out["measure"])
-        # (Lab game grader 1.51.0) what the play must establish before the measure says anything; None when unset
+        # (the grader) what the play must establish before the measure says anything; None when unset
         given = out.get("given")
         out["given"] = None if given is None else {
             "describe": given["describe"], "measure": measure(given["measure"]),
