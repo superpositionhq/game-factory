@@ -1121,6 +1121,8 @@ def check_task(repo, task, raw, scratch, out_dir, keep=False, direct=False, time
                 result[f"{label}_rubric"] = graded["rubric"]
                 log(f"{label}: rubric score {graded['rubric']['score']}")
         return finish("VALID" if valid else "INVALID", why, notes)
+    except unreal.EngineFault as exc:  # the machine's, never the game's: run it again
+        return finish("ERROR", [f"{exc}; nothing of the task was judged, run it again"])
     except (OSError, RuntimeError, ValueError) as exc:
         return finish("ERROR", [f"the checker couldn't check it: {type(exc).__name__}: {str(exc)[:400]}"])
     finally:

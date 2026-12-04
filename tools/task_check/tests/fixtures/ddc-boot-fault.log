@@ -1,0 +1,8 @@
+[2026.12.04-09.02.10:424][  0]LogDerivedDataCache: Warning: Unable to create or use cache graph 'NoWritableProof'. Reverting to the default graph.
+[2026.12.04-09.02.10:424][  0]LogDerivedDataCache: Display: Memory: Max Cache Size: -1 MB
+[2026.12.04-09.02.10:425][  0]LogWindows: Error: appError called: Fatal error: [File:D:\build\++UE5\Sync\Engine\Source\Developer\DerivedDataCache\Private\DerivedDataBackends.cpp] [Line: 208] 
+Unable to use default cache graph 'InstalledDerivedDataBackendGraph' because there are no readable or writable nodes available.Add -DDC-ForceMemoryCache to the command line to bypass this if you need access to the editor settings to fix the cache configuration.
+[2026.12.04-09.02.11:082][  0]LogWindows: Error: === Critical error: ===
+[2026.12.04-09.02.11:082][  0]LogWindows: Error: Fatal error: [File:D:\build\++UE5\Sync\Engine\Source\Developer\DerivedDataCache\Private\DerivedDataBackends.cpp] [Line: 208] 
+[2026.12.04-09.02.11:082][  0]LogWindows: Error: Unable to use default cache graph 'InstalledDerivedDataBackendGraph' because there are no readable or writable nodes available.Add -DDC-ForceMemoryCache to the command line to bypass this if you need access to the editor settings to fix the cache configuration.
+[2026.12.04-09.02.11:082][  0]LogWindows: Error: [Callstack] 0x00007ff905cd0e16 UnrealEditor-DerivedDataCache.dll!UnknownFunction []

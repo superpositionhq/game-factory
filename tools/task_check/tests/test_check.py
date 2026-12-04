@@ -479,6 +479,31 @@ class Plays(unittest.TestCase):
             self.assertIsNone(seen["queries"])
             self.assertFalse(any(a.startswith("-TaskProbeEvery") for a in seen["argv"]))
 
+    def test_an_engine_that_failed_to_start_on_its_ddc_is_the_machines_never_the_games_crash(self):
+        # the log of a real editor boot (UE 5.7, 2026-12-04) whose derived-data cache had no store it could write:
+        # a Fatal error before any game code ran, exit 3
+        boot = (Path(__file__).parent / "fixtures" / "ddc-boot-fault.log").read_text(encoding="utf-8")
+        for log, faulted in ((boot, True), ("Fatal error: [File:Game.cpp] [Line: 12] boom", False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "Game.uproject").write_text("{}", encoding="utf-8")
+
+                def job(label, argv, cwd, timeout, log=log, tmp=tmp):
+                    logs = Path(tmp) / "Saved" / "Logs"
+                    logs.mkdir(parents=True, exist_ok=True)
+                    (logs / unreal.LOG_NAME).write_text(log, encoding="utf-8")
+                    return unreal.Result(3, "", 1.0)
+
+                machine = unreal.Machine(Path(tmp) / "UE", None)
+                machine.job = job
+                project = unreal.Project(tmp, machine, "t")
+                if faulted:
+                    with self.assertRaisesRegex(unreal.EngineFault, "no readable or writable nodes"):
+                        project.play(5, 0, 60)
+                    self.assertFalse(issubclass(unreal.EngineFault, (OSError, RuntimeError, ValueError)),
+                                     "no single check's own except reads it as that check's failure")
+                else:
+                    self.assertTrue(check.fatal(project.play(5, 0, 60).log), "a game's own crash reads as before")
+
     def test_a_build_builds_unity_files_as_the_developers_checkout_does(self):
         seen = {}
         with tempfile.TemporaryDirectory() as tmp:
@@ -491,6 +516,8 @@ class Plays(unittest.TestCase):
             unreal.Project(tmp, machine, "t").build(60)
             self.assertEqual(seen["argv"][1:4], ["GameEditor", "Win64", "Development"])
             self.assertIn("-DisableAdaptiveUnity", seen["argv"])
+            # UBT's own log is the copy's: the machine's shared one clashes when two builds run at once
+            self.assertIn(f"-Log={Path(tmp) / 'Saved' / 'Logs' / unreal.UBT_LOG}", seen["argv"])
 
 
 class Cli(unittest.TestCase):

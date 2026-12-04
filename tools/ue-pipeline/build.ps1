@@ -200,8 +200,11 @@ try {
 
     # ---- 1. editor target ----
     $par = Get-UbtParallelArg
+    # UBT's own log beside this build's (-Log=): the default one under %LOCALAPPDATA% is shared by every build on the
+    # machine, and a build starting while another runs can fail moving it aside
+    $ubtLog = Join-Path $logDir "$stamp-build-editor-ubt.txt"
     $r = Invoke-Step 'build-editor' (Join-Path $EngineRoot 'Engine\Build\BatchFiles\Build.bat') `
-        "$editorTarget Win64 Development -Project=`"$uproject`" -WaitMutex -NoHotReloadFromIDE$par"
+        "$editorTarget Win64 Development -Project=`"$uproject`" -WaitMutex -NoHotReloadFromIDE -Log=`"$ubtLog`"$par"
     if ($r.exit_code -ne 0) { throw 'editor build failed' }
 
     # ---- 2. package ----
