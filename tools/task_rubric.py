@@ -170,7 +170,8 @@ def warnings(t):
 
 
 NO_OUTCOME = ("builds", "boots", "still_works", "quality")  # milestones that hold no outcome
-NOT_FEATURE = ("build", "boot", "log_absent", "package", "file_exists")  # check kinds no feature is shown by
+# check kinds no feature is shown by
+NOT_FEATURE = ("build", "boot", "log_absent", "source_absent", "package", "file_exists")
 
 
 def progress(found, rows):

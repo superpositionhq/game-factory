@@ -41,7 +41,7 @@ from pathlib import Path
 
 import task_rubric  # tools/task_rubric.py (the checker runs with tools/ on its path)
 
-from . import FORMAT, judges, probes, seeds, seen, tasks, unreal, verdict
+from . import FORMAT, judges, probes, seeds, seen, source, tasks, unreal, verdict
 from .digest import canonical_digest
 
 DRIVE = [{"t": 1.0, "key": "W", "press": True}, {"t": 6.0, "key": "W", "press": False},
@@ -713,6 +713,8 @@ class Grade:
                 return False, f"{side.why_unbuilt()}, so it wasn't played"
             hits = [line for line in side.boot(60)["log"].splitlines() if re.search(check["pattern"], line)]
             return not hits, f"{len(hits)} matching log line(s)" + (f": {hits[0][:200]}" if hits else "")
+        if kind == "source_absent":
+            return source.check(check["pattern"], self.start.project.folder, side.project.folder)
         if kind == "file_exists":
             root = side.project.folder
             found = [p for p in root.glob(check["glob"]) if p.is_file()
