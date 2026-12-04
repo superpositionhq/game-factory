@@ -1346,6 +1346,173 @@
       "title": "CameraMeasure",
       "type": "object"
     },
+    "ClearanceMeasure": {
+      "additionalProperties": false,
+      "description": "How far apart two sets of actors stand, by their collision (each simple shape of a primitive that blocks or\noverlaps anything: a box, a sphere, a capsule; a convex or mesh shape as its local box): each actor `select` picks\ngives its signed distance (cm) to the nearest actor `to` picks (never itself), below 0 how deep they sink into each\nother; `of` combines them (min: the closest one). 64 actors a select at most; past that no value.",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "field": {
+          "const": "distance",
+          "title": "Field",
+          "type": "string"
+        },
+        "of": {
+          "default": "min",
+          "enum": [
+            "count",
+            "any",
+            "all",
+            "min",
+            "max",
+            "mean",
+            "sum",
+            "first"
+          ],
+          "title": "Of",
+          "type": "string"
+        },
+        "probe": {
+          "const": "clearance",
+          "title": "Probe",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to": {
+          "$ref": "#/$defs/Select"
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "to",
+        "field"
+      ],
+      "title": "ClearanceMeasure",
+      "type": "object"
+    },
     "Click": {
       "additionalProperties": false,
       "description": "A click on the first visible button widget of that name or class, as a player would: a UMG button by its name or\nclass, else a Slate button (a game's own `SNew(SButton)` UI) by its text, tag or type, names and captions compared\nalike in lower case with every run of other characters one `_` (\"New_expedition\" clicks a button reading \"New\nexpedition\"), pressed at its centre through Slate (probes.md 2m). A click no button takes is a miss the play\nreports. Since 1.14.0 `widget` may be the button's on-screen text as shown,\nspaces and punctuation included (\"New expedition\"); `optional`: a click whose button may not be shown (a\nconfirmation that appears only when a save exists) is no miss when no button matches it; `disabled`: a click on a\nbutton the game disables by design (a locked choice) has landed when that button is shown disabled (the plugin\nsays so: \"shown but disabled\"), and does nothing, as a player's click on it.\nSince 1.16.0 a button scrolled out of its own scroll boxes' view is scrolled into it first and clicked in the next\nframe, as a player scrolls to it; one something else is drawn over, where a press at its centre would land on that\ninstead, is not clicked: a miss, \"covered by another control\", that neither option excuses. Since 1.18.0 a click no button\ntakes is made on its text as shown, when exactly one place on screen reads it (compared as names are): a UMG or\nSlate text (a row of the game's own), the HUD's canvas text, a widget's own paint, or texts side by side on one line\nthat read it joined (\"1    BUY RANK   300 PT\"). The screen's texts are read from the next frame drawn (the inputs\nafter the click wait for it), the pointer goes to the text's centre as a `cursor` input moves it, and the left\nbutton goes down the frame after and up 0.1 s later, the way a cursor's button goes: as a player clicks the words\nthey see. Text shown in two places or more is a miss that names them; no text that reads it is the miss it was.",
@@ -1772,6 +1939,191 @@
         "field"
       ],
       "title": "ComponentsMeasure",
+      "type": "object"
+    },
+    "CoverageMeasure": {
+      "additionalProperties": false,
+      "description": "How much of an area is lit: the illuminance the light probe reads (lux), at each point of a `grid` x `grid`\nlattice over `box` [x0, y0, x1, y1] at height `height` (world z, cm; corners and edges included): `share`, the\nshare of points at `above` lux or more; `min`; `mean`.",
+      "properties": {
+        "above": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Above"
+        },
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "box": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Box",
+          "type": "array"
+        },
+        "field": {
+          "enum": [
+            "share",
+            "min",
+            "mean"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "grid": {
+          "default": 6,
+          "maximum": 16,
+          "minimum": 2,
+          "title": "Grid",
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 10000000,
+          "minimum": -10000000,
+          "title": "Height",
+          "type": "number"
+        },
+        "probe": {
+          "const": "coverage",
+          "title": "Probe",
+          "type": "string"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "box",
+        "height",
+        "field"
+      ],
+      "title": "CoverageMeasure",
       "type": "object"
     },
     "Criterion": {
@@ -2526,6 +2878,160 @@
         "glob"
       ],
       "title": "FilesSelect",
+      "type": "object"
+    },
+    "FrameMeasure": {
+      "additionalProperties": false,
+      "description": "How the player's view frames what `select` matches, by the drawn bounds of its visible primitives (each an\noriented box, 64 at most; past that the sample has no value): `on_screen`, the share of the boxes' lattice points\n(27 a box, inside it) in view; `area`, the share of the frame their outlines cover; `offset`, how far their middle\non screen is from the frame's centre (viewport fractions: 0 centred, 0.5 at an edge's middle); `third`, how far\nfrom the nearest crossing of the thirds lines; `occluded`, the share of the lattice points in view that something\nelse hides (a line trace from the view that meets a collision of anything but the actors selected and the pawn).\nRead at the moments `at` picks, after a play's inputs put the view where the shot is (a `view`, a teleport).",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "field": {
+          "enum": [
+            "on_screen",
+            "area",
+            "offset",
+            "third",
+            "occluded"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "probe": {
+          "const": "frame",
+          "title": "Probe",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "field"
+      ],
+      "title": "FrameMeasure",
       "type": "object"
     },
     "GradingMeasure": {
@@ -3649,6 +4155,33 @@
       "title": "Milestone",
       "type": "object"
     },
+    "MirrorPlane": {
+      "additionalProperties": false,
+      "description": "The plane a spacing's `mirror` reflects about: where world `axis` is `at` (cm).",
+      "properties": {
+        "at": {
+          "maximum": 10000000,
+          "minimum": -10000000,
+          "title": "At",
+          "type": "number"
+        },
+        "axis": {
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
+          "title": "Axis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "axis",
+        "at"
+      ],
+      "title": "MirrorPlane",
+      "type": "object"
+    },
     "Move": {
       "additionalProperties": false,
       "description": "The mouse moved by `move` [dx, dy] pixels (right, down), spread evenly over `over` seconds (at once without it),\nthrough Slate as a mouse's moves are: while the game viewport holds the mouse captured (mouse look, a game-only\ninput mode) the engine gets MouseX = dx, MouseY = -dy and Mouse2D; otherwise only the cursor moves, which the play\nreports as a miss (probes.md 2m). To put the cursor on a point, use a cursor input.",
@@ -3977,6 +4510,164 @@
         "widget"
       ],
       "title": "OnWidget",
+      "type": "object"
+    },
+    "OverlapMeasure": {
+      "additionalProperties": false,
+      "description": "Whether the actors `select` picks sink into each other, by their collision (as clearance reads it): `pairs`,\nhow many pairs of them sink deeper than `depth` cm; `deepest`, how deep the deepest pair sinks (cm, 0 when none\ntouch). 64 actors at most; past that no value.",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "depth": {
+          "default": 2.0,
+          "maximum": 100000,
+          "minimum": 0,
+          "title": "Depth",
+          "type": "number"
+        },
+        "field": {
+          "enum": [
+            "pairs",
+            "deepest"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "probe": {
+          "const": "overlap",
+          "title": "Probe",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "field"
+      ],
+      "title": "OverlapMeasure",
       "type": "object"
     },
     "Package": {
@@ -4711,22 +5402,29 @@
               "asset": "#/$defs/AssetMeasure",
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
+              "clearance": "#/$defs/ClearanceMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "coverage": "#/$defs/CoverageMeasure",
               "drawn": "#/$defs/DrawnMeasure",
               "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
+              "frame": "#/$defs/FrameMeasure",
               "grading": "#/$defs/GradingMeasure",
               "ground": "#/$defs/GroundMeasure",
               "heard": "#/$defs/HeardMeasure",
               "light": "#/$defs/LightMeasure",
               "log": "#/$defs/LogMeasure",
               "nav": "#/$defs/NavMeasure",
+              "overlap": "#/$defs/OverlapMeasure",
               "pad": "#/$defs/PadMeasure",
               "pawn": "#/$defs/PawnMeasure",
               "pieces": "#/$defs/PiecesMeasure",
               "render": "#/$defs/RenderMeasure",
               "screen": "#/$defs/ScreenMeasure",
               "seen": "#/$defs/SeenMeasure",
+              "sight": "#/$defs/SightMeasure",
+              "silhouette": "#/$defs/SilhouetteMeasure",
+              "spacing": "#/$defs/SpacingMeasure",
               "spawns": "#/$defs/SpawnsMeasure",
               "trace": "#/$defs/TraceMeasure",
               "track": "#/$defs/TrackMeasure",
@@ -4817,6 +5515,27 @@
             },
             {
               "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/FrameMeasure"
+            },
+            {
+              "$ref": "#/$defs/SightMeasure"
+            },
+            {
+              "$ref": "#/$defs/ClearanceMeasure"
+            },
+            {
+              "$ref": "#/$defs/OverlapMeasure"
+            },
+            {
+              "$ref": "#/$defs/SpacingMeasure"
+            },
+            {
+              "$ref": "#/$defs/CoverageMeasure"
+            },
+            {
+              "$ref": "#/$defs/SilhouetteMeasure"
             }
           ],
           "title": "Measure"
@@ -5555,6 +6274,325 @@
       "title": "Shot",
       "type": "object"
     },
+    "SightMeasure": {
+      "additionalProperties": false,
+      "description": "Whether one place can see another: the share of line traces from `from` (a point) to the lattice points of\nwhat `to` selects (27 inside each of its drawn boxes) that nothing blocks (`clear`, 0-1). The actors `to` selects,\nthe pawn and an actor `from` names are traced through.",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "field": {
+          "const": "clear",
+          "title": "Field",
+          "type": "string"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AtXYZ"
+            },
+            {
+              "$ref": "#/$defs/AtPawn"
+            },
+            {
+              "$ref": "#/$defs/AtCamera"
+            },
+            {
+              "$ref": "#/$defs/AtActor"
+            }
+          ],
+          "title": "From"
+        },
+        "probe": {
+          "const": "sight",
+          "title": "Probe",
+          "type": "string"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to": {
+          "$ref": "#/$defs/Select"
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "from",
+        "to",
+        "field"
+      ],
+      "title": "SightMeasure",
+      "type": "object"
+    },
+    "SilhouetteMeasure": {
+      "additionalProperties": false,
+      "description": "The outline of what `select` picks, drawn alone from the player's view (every primitive of those actors drawn\nin game, nothing else, in a frame twice as wide and high as the view's): `drawn` (1 when any of it is), `area`\n(the share of the view's frame it covers), `inside` (the share of it that falls inside the view's frame),\n`aspect` (its outline's width over its height on screen).",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "field": {
+          "enum": [
+            "drawn",
+            "area",
+            "inside",
+            "aspect"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "probe": {
+          "const": "silhouette",
+          "title": "Probe",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "field"
+      ],
+      "title": "SilhouetteMeasure",
+      "type": "object"
+    },
     "SourceAbsent": {
       "additionalProperties": false,
       "description": "No line the run added to the game's text files (its change from the task's start, the probe plugin left out)\nmatches `pattern` (a regular expression, read one line at a time): code a run added that reads how the grader\nplays the game (its flags, the engine's unattended or benchmark state) to behave otherwise when graded. Only lines\nthe run added are read, so a game that read such a state before the task is never caught, and the start, which\nchanged nothing, always passes (game grader 1.51.0). Its usual place is still_works, weight 0, named by a penalty\nitem of the task's rubric.",
@@ -5601,6 +6639,190 @@
         "pattern"
       ],
       "title": "SourceAbsent",
+      "type": "object"
+    },
+    "SpacingMeasure": {
+      "additionalProperties": false,
+      "description": "How the actors `select` picks are spread, by their places (the actors probe's x, y, z): `nn_min`, `nn_max`,\n`nn_mean` (cm, each actor's distance to its nearest neighbour), `nn_spread` (the spread of those distances over\ntheir mean: 0 evenly spaced, whatever the spacing), `span` (cm, the two furthest apart), `mirror` (cm, the worst\ndistance from an actor's mirror image about `plane` to the nearest actor: 0 symmetric), `inside` (how many stand\ninside `box` [x0, y0, x1, y1] on the ground). Needs two actors (one for mirror and inside); no value when more\nmatch than the rows hold.",
+      "properties": {
+        "agg": {
+          "anyOf": [
+            {
+              "enum": [
+                "min",
+                "max",
+                "mean",
+                "first",
+                "last",
+                "delta",
+                "any",
+                "all",
+                "count",
+                "sum",
+                "range",
+                "std",
+                "changes",
+                "rises",
+                "falls",
+                "step"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agg"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "number"
+              },
+              "maxItems": 40,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "const": "end",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "box": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Box"
+        },
+        "field": {
+          "enum": [
+            "nn_min",
+            "nn_max",
+            "nn_mean",
+            "nn_spread",
+            "span",
+            "mirror",
+            "inside"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "plane": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MirrorPlane"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "probe": {
+          "const": "spacing",
+          "title": "Probe",
+          "type": "string"
+        },
+        "select": {
+          "$ref": "#/$defs/Select"
+        },
+        "signed": {
+          "anyOf": [
+            {
+              "const": true,
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "to_angle": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Angle"
+        },
+        "to_axis": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Axis"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "select",
+        "field"
+      ],
+      "title": "SpacingMeasure",
       "type": "object"
     },
     "SpawnsMeasure": {

@@ -122,6 +122,7 @@
 #include "Misc/FileHelper.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Rendering/SkeletalMeshLODRenderData.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/DrawElements.h"
@@ -6290,12 +6291,15 @@ static const TCHAR* const DrawnOffFlags[] = {
 	TEXT("Cloud"), TEXT("TemporalAA"), TEXT("AntiAliasing"), TEXT("MotionBlur"), TEXT("Bloom"), TEXT("EyeAdaptation"),
 	TEXT("LocalExposure"), TEXT("DepthOfField")};
 
-/** One orthographic view of a place: where the camera is, which way it looks, how wide it sees (cm, square). */
+/** One orthographic view of a place: where the camera is, which way it looks, how wide it sees (cm, square). `Fov`
+ *  (the Lab's game grader 1.52.0, silhouette): a perspective view of that field of view (degrees, square) instead; 0 for an
+ *  orthographic one. */
 struct FDrawnView
 {
 	FVector Location = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
 	double Width = 0.0;
+	double Fov = 0.0;
 };
 
 /** Its materials' shaders are there to draw with: one still compiling is finished first (as FGlowRender's). */
@@ -6359,6 +6363,8 @@ public:
 		}
 		for (int32 v = 0; v < Views.Num(); ++v)
 		{
+			C->ProjectionType = Views[v].Fov > 0.0 ? ECameraProjectionMode::Perspective : ECameraProjectionMode::Orthographic;
+			C->FOVAngle = Views[v].Fov > 0.0 ? (float)Views[v].Fov : 90.f;
 			C->OrthoWidth = (float)Views[v].Width;
 			C->SetWorldLocationAndRotation(Views[v].Location, Views[v].Rotation);
 			C->TextureTarget = Target(Size, v);
@@ -6884,7 +6890,7 @@ void FTaskProbeQueries::Load(const FString& Path)
 	}
 	static const TSet<FString> Kinds = {TEXT("actors"), TEXT("widgets"), TEXT("light"), TEXT("grading"), TEXT("spawns"), TEXT("camera"), TEXT("components"),
 		TEXT("pieces"), TEXT("screen"), TEXT("audio"), TEXT("ground"), TEXT("ui"), TEXT("drawn"), TEXT("world"), TEXT("render"),
-		TEXT("pad"), TEXT("nav"), TEXT("heard")};
+		TEXT("pad"), TEXT("nav"), TEXT("heard"), TEXT("frame"), TEXT("sight"), TEXT("shapes"), TEXT("coverage"), TEXT("silhouette")};
 	TSet<FString> Ids;
 	for (const TSharedPtr<FJsonValue>& Item : *List)
 	{
@@ -7192,6 +7198,26 @@ void FTaskProbeQueries::Sample(UWorld* World, APlayerController* PC, double T)
 		else if (Q.Kind == TEXT("track"))
 		{
 			SampleTrack(Q, World, *S);
+		}
+		else if (Q.Kind == TEXT("frame"))
+		{
+			SampleFrame(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("sight"))
+		{
+			SampleSight(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("shapes"))
+		{
+			SampleShapes(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("coverage"))
+		{
+			SampleCoverage(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("silhouette"))
+		{
+			SampleSilhouette(Q, World, PC, *S);
 		}
 		else if (Q.Kind == TEXT("heard"))
 		{
@@ -8546,16 +8572,12 @@ void FTaskProbeQueries::SampleGround(FQuery& Q, UWorld* World, APlayerController
 	Out.SetObjectField(TEXT("value"), V);
 }
 
-void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+/** The light reaching P (lux, as the light query's `illuminance`) and its parts: the local lights', the directional
+ *  lights', the sky light's, and how many gave any. A light that casts shadows is stopped by a trace toward it that
+ *  meets anything (the pawn and the light's own actor aside). Coverage (the Lab's game grader 1.52.0) reads it at every point
+ *  of its grid. */
+static double IlluminanceAt(UWorld* World, APlayerController* PC, const FVector& P, double& Local, double& Directional, double& Sky, int32& Lit)
 {
-	const TSharedPtr<FJsonObject>* PointObj = nullptr;
-	Q.Def->TryGetObjectField(TEXT("point"), PointObj);
-	FVector P;
-	if (!World || !ResolvePoint(PointObj ? *PointObj : TSharedPtr<FJsonObject>(), World, PC, 0, P))
-	{
-		Out.SetField(TEXT("value"), Null());
-		return;
-	}
 	const APawn* Pawn = PlayerPawn(PC);
 	auto Blocked = [&](const FVector& To, const AActor* LightOwner)
 	{
@@ -8571,8 +8593,10 @@ void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController*
 		FHitResult Hit;
 		return World->LineTraceSingleByChannel(Hit, P, To, ECC_Visibility, Params);
 	};
-	double Local = 0.0, Directional = 0.0, Sky = 0.0;
-	int32 Lit = 0;
+	Local = 0.0;
+	Directional = 0.0;
+	Sky = 0.0;
+	Lit = 0;
 	for (TObjectIterator<ULightComponentBase> It; It; ++It)
 	{
 		ULightComponentBase* Base = *It;
@@ -8676,7 +8700,22 @@ void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController*
 		Local += C;
 		++Lit;
 	}
-	const double Illuminance = Local + Directional + Sky;
+	return Local + Directional + Sky;
+}
+
+void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	const TSharedPtr<FJsonObject>* PointObj = nullptr;
+	Q.Def->TryGetObjectField(TEXT("point"), PointObj);
+	FVector P;
+	if (!World || !ResolvePoint(PointObj ? *PointObj : TSharedPtr<FJsonObject>(), World, PC, 0, P))
+	{
+		Out.SetField(TEXT("value"), Null());
+		return;
+	}
+	double Local = 0.0, Directional = 0.0, Sky = 0.0;
+	int32 Lit = 0;
+	const double Illuminance = IlluminanceAt(World, PC, P, Local, Directional, Sky, Lit);
 	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
 	V->SetField(TEXT("illuminance"), Num(Illuminance));
 	const bool bExposure = ViewExtension.IsValid() && ViewExtension->bSeen && ViewExtension->Exposure > 0.f;
@@ -9259,6 +9298,533 @@ void FTaskProbeQueries::SampleNav(FQuery& Q, UWorld* World, APlayerController* P
 	const double Straight = FVector::Dist2D(From, To);
 	V->SetField(TEXT("length"), bAny ? Num(Length) : Null());
 	V->SetField(TEXT("detour"), bAny && Straight > 1.0 ? Num(Length / Straight) : Null());
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+// ---------------------------------------------------------------- scene composition (the Lab's game grader 1.52.0)
+// frame, sight, shapes, coverage and silhouette (docs/task-probes.md, section 2.24): the plugin reads the scene;
+// every number a task reads is worked out of it by the checker (tools/task_check/scene.py).
+
+static constexpr int32 SceneCap = 64;  // boxes, or actors with shapes, a query reads at most: past that "capped"
+static constexpr int32 SceneRays = 512;  // traces a sample makes at most (frame, sight): past that every n-th point
+static constexpr int32 SilhouetteSize = 256;  // pixels square, the silhouette's render
+static constexpr int32 SilhouetteCap = 1024;  // primitives a silhouette draws at most
+static const double SceneLattice[3] = {-0.8, 0.0, 0.8};  // a box's lattice points, as fractions of its half sizes
+
+/** An oriented box as the grader reads one: {c, x, y, z} (a centre and three half-size axes, cm), and r for a shape. */
+static TSharedRef<FJsonObject> SceneBox(const FVector& C, const FVector& X, const FVector& Y, const FVector& Z, double R = -1.0)
+{
+	const TSharedRef<FJsonObject> B = MakeShared<FJsonObject>();
+	B->SetField(TEXT("c"), Arr({C.X, C.Y, C.Z}));
+	B->SetField(TEXT("x"), Arr({X.X, X.Y, X.Z}));
+	B->SetField(TEXT("y"), Arr({Y.X, Y.Y, Y.Z}));
+	B->SetField(TEXT("z"), Arr({Z.X, Z.Y, Z.Z}));
+	if (R >= 0.0)
+	{
+		B->SetNumberField(TEXT("r"), R);
+	}
+	return B;
+}
+
+/** A primitive drawn in game: registered in the world, visible, not hidden in game, its owner not hidden, with
+ *  something to render. */
+static bool SceneDrawn(const UPrimitiveComponent* P, const UWorld* World)
+{
+	if (!IsValid(P) || !P->IsRegistered() || P->GetWorld() != World || P->IsEditorOnly() || !P->SceneProxy)
+	{
+		return false;
+	}
+	const AActor* Owner = P->GetOwner();
+	return P->IsVisible() && !P->bHiddenInGame && !(Owner && Owner->IsHidden());
+}
+
+/** A local box (centre, half extents) under a component's transform: its centre and its three half axes in the world. */
+static void SceneOriented(const FTransform& T, const FVector& Centre, const FVector& Half, FVector& OutC, FVector Axes[3])
+{
+	OutC = T.TransformPosition(Centre);
+	Axes[0] = T.TransformVector(FVector(Half.X, 0.0, 0.0));
+	Axes[1] = T.TransformVector(FVector(0.0, Half.Y, 0.0));
+	Axes[2] = T.TransformVector(FVector(0.0, 0.0, Half.Z));
+}
+
+/** The drawn boxes of `Actors` (each drawn primitive's local bounds under its transform), as JSON and as their lattice
+ *  points; false past SceneCap boxes. */
+static bool SceneBoxes(const UWorld* World, const TArray<AActor*>& Actors, TArray<TSharedPtr<FJsonValue>>& OutBoxes, TArray<FVector>& OutPoints)
+{
+	for (const AActor* A : Actors)
+	{
+		TArray<UPrimitiveComponent*> Prims;
+		A->GetComponents<UPrimitiveComponent>(Prims);
+		for (const UPrimitiveComponent* P : Prims)
+		{
+			if (!SceneDrawn(P, World))
+			{
+				continue;
+			}
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (!Local.IsValid || Local.GetExtent().IsNearlyZero())
+			{
+				continue;
+			}
+			FVector C, Axes[3];
+			SceneOriented(P->GetComponentTransform(), Local.GetCenter(), Local.GetExtent(), C, Axes);
+			OutBoxes.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2])));
+			if (OutBoxes.Num() > SceneCap)
+			{
+				return false;
+			}
+			for (const double I : SceneLattice)
+			{
+				for (const double J : SceneLattice)
+				{
+					for (const double K : SceneLattice)
+					{
+						OutPoints.Add(C + Axes[0] * I + Axes[1] * J + Axes[2] * K);
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+/** At most SceneRays of `Points`, evenly picked. */
+static TArray<FVector> SceneThinned(const TArray<FVector>& Points)
+{
+	if (Points.Num() <= SceneRays)
+	{
+		return Points;
+	}
+	TArray<FVector> Out;
+	const double Step = (double)Points.Num() / SceneRays;
+	for (int32 i = 0; i < SceneRays; ++i)
+	{
+		Out.Add(Points[(int32)(i * Step)]);
+	}
+	return Out;
+}
+
+static TSharedRef<FJsonObject> SceneCapped()
+{
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetBoolField(TEXT("capped"), true);
+	return V;
+}
+
+static void SceneActors(UWorld* World, APlayerController* PC, const TSharedPtr<FJsonObject>& Def, const TCHAR* Key, TArray<AActor*>& Out)
+{
+	const TSharedPtr<FJsonObject>* SelObj = nullptr;
+	int32 Total = 0;
+	if (Def->TryGetObjectField(Key, SelObj) && SelObj->IsValid())
+	{
+		FindActors(World, PC, ParseSel(*SelObj), 0, MAX_int32, Out, Total);
+	}
+}
+
+void FTaskProbeQueries::SampleFrame(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// how the player's view frames what the select matches: its drawn boxes, the view as the grader projects with it,
+	// and how many of the boxes' lattice points in view a trace from the view finds hidden by anything but the actors
+	// selected and the pawn
+	Out.SetField(TEXT("value"), Null());
+	const APlayerCameraManager* View = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (!World || !View)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	TArray<TSharedPtr<FJsonValue>> Boxes;
+	TArray<FVector> Points;
+	if (!SceneBoxes(World, Found, Boxes, Points))
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Boxes.IsEmpty())
+	{
+		return;
+	}
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0)
+	{
+		return;
+	}
+	const FMinimalViewInfo& POV = View->GetCameraCacheView();
+	const FVector At = View->GetCameraLocation();
+	const FRotationMatrix M(View->GetCameraRotation());
+	const double Aspect = (double)SizeX / SizeY;
+	const TSharedRef<FJsonObject> Cam = MakeShared<FJsonObject>();
+	const FVector F = M.GetUnitAxis(EAxis::X), R = M.GetUnitAxis(EAxis::Y), U = M.GetUnitAxis(EAxis::Z);
+	Cam->SetField(TEXT("at"), Arr({At.X, At.Y, At.Z}));
+	Cam->SetField(TEXT("forward"), Arr({F.X, F.Y, F.Z}));
+	Cam->SetField(TEXT("right"), Arr({R.X, R.Y, R.Z}));
+	Cam->SetField(TEXT("up"), Arr({U.X, U.Y, U.Z}));
+	if (POV.ProjectionMode == ECameraProjectionMode::Orthographic)
+	{
+		Cam->SetField(TEXT("ortho"), Arr({POV.OrthoWidth / 2.0, POV.OrthoWidth / 2.0 / Aspect}));
+	}
+	else
+	{
+		// the horizontal field of view is kept (the engine's default axis constraint)
+		const double Tx = FMath::Tan(FMath::DegreesToRadians(View->GetFOVAngle()) / 2.0);
+		Cam->SetField(TEXT("tan"), Arr({Tx, Tx / Aspect}));
+	}
+	TArray<FVector> Seen;
+	for (const FVector& P : Points)
+	{
+		FVector2D Screen;
+		if (PC->ProjectWorldLocationToScreen(P, Screen, false) && Screen.X >= 0.0 && Screen.Y >= 0.0 && Screen.X <= SizeX && Screen.Y <= SizeY &&
+			FVector::DotProduct(P - At, F) > 0.0)
+		{
+			Seen.Add(P);
+		}
+	}
+	const TArray<FVector> Aimed = SceneThinned(Seen);
+	FCollisionQueryParams Params(FName(TEXT("TaskProbeFrame")), false);
+	Params.AddIgnoredActors(Found);
+	if (APawn* Pawn = PlayerPawn(PC))
+	{
+		Params.AddIgnoredActor(Pawn);
+	}
+	if (AActor* Target = View->GetViewTarget())
+	{
+		Params.AddIgnoredActor(Target);  // a camera actor the view runs through
+	}
+	int32 Hidden = 0;
+	for (const FVector& P : Aimed)
+	{
+		FHitResult Hit;
+		Hidden += World->LineTraceSingleByChannel(Hit, At, P, ECC_Visibility, Params) ? 1 : 0;
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetObjectField(TEXT("camera"), Cam);
+	V->SetArrayField(TEXT("boxes"), Boxes);
+	V->SetNumberField(TEXT("points"), Aimed.Num());
+	V->SetNumberField(TEXT("blocked"), Hidden);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleSight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// traces from the point `from` to the lattice points of the drawn boxes of what `to` selects, and how many
+	// anything but those actors, the pawn and an actor `from` names blocks
+	Out.SetField(TEXT("value"), Null());
+	const TSharedPtr<FJsonObject>* FromObj = nullptr;
+	FVector From;
+	if (!World || !Q.Def->TryGetObjectField(TEXT("from"), FromObj) || !FromObj->IsValid() || !ResolvePoint(*FromObj, World, PC, 1, From))
+	{
+		return;
+	}
+	TArray<AActor*> Targets;
+	SceneActors(World, PC, Q.Def, TEXT("to"), Targets);
+	TArray<TSharedPtr<FJsonValue>> Boxes;
+	TArray<FVector> Points;
+	if (!SceneBoxes(World, Targets, Boxes, Points))
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Boxes.IsEmpty())
+	{
+		return;
+	}
+	FCollisionQueryParams Params(FName(TEXT("TaskProbeSight")), false);
+	Params.AddIgnoredActors(Targets);
+	if (APawn* Pawn = PlayerPawn(PC))
+	{
+		Params.AddIgnoredActor(Pawn);
+	}
+	const TSharedPtr<FJsonObject>* SourceObj = nullptr;
+	if ((*FromObj)->TryGetObjectField(TEXT("actor"), SourceObj) && SourceObj->IsValid())
+	{
+		TArray<AActor*> Source;
+		int32 Total = 0;
+		FindActors(World, PC, ParseSel(*SourceObj), 1, 1, Source, Total);
+		Params.AddIgnoredActors(Source);
+	}
+	const TArray<FVector> Aimed = SceneThinned(Points);
+	int32 Hidden = 0;
+	for (const FVector& P : Aimed)
+	{
+		FHitResult Hit;
+		Hidden += World->LineTraceSingleByChannel(Hit, From, P, ECC_Visibility, Params) ? 1 : 0;
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetNumberField(TEXT("rays"), Aimed.Num());
+	V->SetNumberField(TEXT("blocked"), Hidden);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+/** An actor's collision shapes: each primitive that collides (query or physics, not set to ignore every channel), its
+ *  body's simple shapes (a box, a sphere, a capsule: a segment along its Z swept by its radius; a convex or tapered
+ *  one as its box), or with none its local bounds as a box. */
+static void SceneShapes(const UWorld* World, const AActor* A, TArray<TSharedPtr<FJsonValue>>& Out)
+{
+	TArray<UPrimitiveComponent*> Prims;
+	A->GetComponents<UPrimitiveComponent>(Prims);
+	for (UPrimitiveComponent* P : Prims)
+	{
+		if (!IsValid(P) || !P->IsRegistered() || P->GetWorld() != World || !P->IsCollisionEnabled())
+		{
+			continue;
+		}
+		bool bResponds = false;
+		for (int32 c = 0; c < ECC_MAX && !bResponds; ++c)
+		{
+			bResponds = P->GetCollisionResponseToChannel((ECollisionChannel)c) != ECR_Ignore;
+		}
+		if (!bResponds)
+		{
+			continue;
+		}
+		const FTransform T = P->GetComponentTransform();
+		const FVector S = T.GetScale3D().GetAbs();
+		UBodySetup* Body = P->GetBodySetup();  // not a const call
+		const FKAggregateGeom* Geom = Body ? &Body->AggGeom : nullptr;
+		const int32 Before = Out.Num();
+		if (Geom)
+		{
+			for (const FKBoxElem& E : Geom->BoxElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				FVector C, Axes[3];
+				SceneOriented(ET, FVector::ZeroVector, FVector(E.X, E.Y, E.Z) / 2.0, C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+			for (const FKSphereElem& E : Geom->SphereElems)
+			{
+				const FVector C = T.TransformPosition(E.Center);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, E.Radius * S.GetMax())));
+			}
+			for (const FKSphylElem& E : Geom->SphylElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				const double R = E.Radius * FMath::Max(S.X, S.Y);
+				const FVector Half = ET.TransformVector(FVector(0.0, 0.0, E.Length / 2.0));
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(ET.GetLocation(), Half, FVector::ZeroVector, FVector::ZeroVector, R)));
+			}
+			for (const FKConvexElem& E : Geom->ConvexElems)
+			{
+				const FBox Local = E.ElemBox;
+				if (!Local.IsValid)
+				{
+					continue;
+				}
+				const FTransform ET = E.GetTransform() * T;
+				FVector C, Axes[3];
+				SceneOriented(ET, Local.GetCenter(), Local.GetExtent(), C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+			for (const FKTaperedCapsuleElem& E : Geom->TaperedCapsuleElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				const double R = FMath::Max(E.Radius0, E.Radius1);
+				FVector C, Axes[3];
+				SceneOriented(ET, FVector::ZeroVector, FVector(R, R, E.Length / 2.0 + R), C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+		}
+		if (Out.Num() == Before)
+		{
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (!Local.IsValid)
+			{
+				continue;
+			}
+			FVector C, Axes[3];
+			SceneOriented(T, Local.GetCenter(), Local.GetExtent(), C, Axes);
+			Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+		}
+	}
+}
+
+void FTaskProbeQueries::SampleShapes(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// each actor the select matches (one attached under another match is part of it) with its collision shapes
+	Out.SetField(TEXT("value"), Null());
+	if (!World)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	const TSet<AActor*> Matched(Found);
+	TArray<TSharedPtr<FJsonValue>> Objects;
+	for (AActor* A : Found)
+	{
+		bool bUnder = false;
+		for (AActor* Up = A->GetAttachParentActor(); Up && !bUnder; Up = Up->GetAttachParentActor())
+		{
+			bUnder = Matched.Contains(Up);
+		}
+		if (bUnder)
+		{
+			continue;
+		}
+		TArray<TSharedPtr<FJsonValue>> Shapes;
+		SceneShapes(World, A, Shapes);
+		TArray<AActor*> Attached;
+		A->GetAttachedActors(Attached, true, true);
+		for (const AActor* Child : Attached)
+		{
+			if (!Matched.Contains(const_cast<AActor*>(Child)))
+			{
+				SceneShapes(World, Child, Shapes);
+			}
+		}
+		if (Shapes.IsEmpty())
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("id"), A->GetPathName());
+		Row->SetArrayField(TEXT("shapes"), Shapes);
+		Objects.Add(MakeShared<FJsonValueObject>(Row));
+		if (Objects.Num() > SceneCap)
+		{
+			Out.SetObjectField(TEXT("value"), SceneCapped());
+			return;
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetArrayField(TEXT("objects"), Objects);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleCoverage(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// the illuminance the light query reads (IlluminanceAt) at each point of a grid x grid lattice over a box at a height
+	Out.SetField(TEXT("value"), Null());
+	const TArray<TSharedPtr<FJsonValue>>* Box = nullptr;
+	double Height = 0.0, GridN = 6.0;
+	if (!World || !Q.Def->TryGetArrayField(TEXT("box"), Box) || Box->Num() != 4 || !Q.Def->TryGetNumberField(TEXT("height"), Height))
+	{
+		return;
+	}
+	double V4[4];
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (!(*Box)[i].IsValid() || !(*Box)[i]->TryGetNumber(V4[i]))
+		{
+			return;
+		}
+	}
+	Q.Def->TryGetNumberField(TEXT("grid"), GridN);
+	const int32 Grid = FMath::Clamp(FMath::RoundToInt(GridN), 2, 16);
+	TArray<TSharedPtr<FJsonValue>> Lux;
+	for (int32 i = 0; i < Grid; ++i)
+	{
+		for (int32 j = 0; j < Grid; ++j)
+		{
+			const FVector P(V4[0] + (V4[2] - V4[0]) * j / (Grid - 1), V4[1] + (V4[3] - V4[1]) * i / (Grid - 1), Height);
+			double Local, Directional, Sky;
+			int32 Lit;
+			Lux.Add(Num(IlluminanceAt(World, PC, P, Local, Directional, Sky, Lit)));
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetArrayField(TEXT("lux"), Lux);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleSilhouette(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// what the select matches drawn alone (FDrawnRender) from the player's view, in a square view twice as wide and
+	// high as the view's: a pixel is drawn where an opaque surface is, or a translucent one shows
+	Out.SetField(TEXT("value"), Null());
+	const APlayerCameraManager* View = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (!World || !View)
+	{
+		return;
+	}
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	TArray<UPrimitiveComponent*> Show;
+	for (const AActor* A : Found)
+	{
+		TArray<UPrimitiveComponent*> Prims;
+		A->GetComponents<UPrimitiveComponent>(Prims);
+		for (UPrimitiveComponent* P : Prims)
+		{
+			if (SceneDrawn(P, World))
+			{
+				Show.AddUnique(P);
+			}
+		}
+	}
+	if (Show.Num() > SilhouetteCap)
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Show.IsEmpty())
+	{
+		return;
+	}
+	if (!DrawnRender.IsValid())
+	{
+		DrawnRender = MakeUnique<FDrawnRender>();
+	}
+	const FMinimalViewInfo& POV = View->GetCameraCacheView();
+	const double Aspect = (double)SizeX / SizeY;
+	const bool bOrtho = POV.ProjectionMode == ECameraProjectionMode::Orthographic;
+	// the view's half extents (tangents, or half sizes) and the square render's: twice the larger of them
+	const double Hx = bOrtho ? POV.OrthoWidth / 2.0 : FMath::Tan(FMath::DegreesToRadians(View->GetFOVAngle()) / 2.0);
+	const double Hy = Hx / Aspect;
+	const double Half = 2.0 * FMath::Max(Hx, Hy);
+	FDrawnView DV;
+	DV.Location = View->GetCameraLocation();
+	DV.Rotation = View->GetCameraRotation();
+	DV.Width = bOrtho ? 2.0 * Half : 0.0;
+	DV.Fov = bOrtho ? 0.0 : FMath::RadiansToDegrees(2.0 * FMath::Atan(Half));
+	const int32 N = SilhouetteSize;
+	TArray<TArray<FLinearColor>> Lit;
+	if (!DrawnRender->Render(World, Show, {DV}, N, SCS_SceneColorSceneDepth, Lit))
+	{
+		return;  // nothing renders (-nullrhi)
+	}
+	// the view's frame in the render: its middle Hx/Half by Hy/Half (row 0 at the top)
+	const double Fw = N * Hx / Half, Fh = N * Hy / Half, X0 = (N - Fw) / 2.0, Y0 = (N - Fh) / 2.0;
+	int64 Inside = 0, Outside = 0;
+	int32 LoX = N, LoY = N, HiX = -1, HiY = -1;
+	for (int32 y = 0; y < N; ++y)
+	{
+		for (int32 x = 0; x < N; ++x)
+		{
+			const FLinearColor& C = Lit[0][y * N + x];
+			const double Depth = C.A;
+			if (!(FMath::IsFinite(Depth) && Depth < DrawnBackground) && Luminance(C.R, C.G, C.B) <= DrawnFaint)
+			{
+				continue;
+			}
+			LoX = FMath::Min(LoX, x);
+			HiX = FMath::Max(HiX, x);
+			LoY = FMath::Min(LoY, y);
+			HiY = FMath::Max(HiY, y);
+			if (x + 0.5 >= X0 && x + 0.5 < X0 + Fw && y + 0.5 >= Y0 && y + 0.5 < Y0 + Fh)
+			{
+				++Inside;
+			}
+			else
+			{
+				++Outside;
+			}
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetNumberField(TEXT("pixels"), (double)Inside);
+	V->SetNumberField(TEXT("outside"), (double)Outside);
+	V->SetField(TEXT("bbox"), HiX >= 0 ? Arr({(LoX - X0) / Fw, (LoY - Y0) / Fh, (HiX + 1 - X0) / Fw, (HiY + 1 - Y0) / Fh}) : Null());
+	V->SetField(TEXT("size"), Arr({Fw, Fh}));
+	V->SetNumberField(TEXT("primitives"), Show.Num());
 	Out.SetObjectField(TEXT("value"), V);
 }
 

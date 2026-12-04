@@ -1,0 +1,674 @@
+{
+  "tags": [
+    "long-thread",
+    "lead:scene"
+  ],
+  "milestones": [
+    {
+      "name": "builds",
+      "checks": [
+        {
+          "name": "project_builds",
+          "kind": "build",
+          "weight": 0
+        }
+      ]
+    },
+    {
+      "name": "boots",
+      "checks": [
+        {
+          "name": "boots_clean",
+          "kind": "boot",
+          "seconds": 60,
+          "weight": 0,
+          "needs": [
+            "project_builds"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "done",
+      "checks": [
+        {
+          "name": "tower_framed_from_gate",
+          "kind": "probe",
+          "required": true,
+          "weight": 2,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "Standing at the gate and facing the watchtower, the whole tower is in the frame.",
+          "play": {
+            "name": "gate_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "frame",
+            "select": {
+              "tag": "Watchtower"
+            },
+            "field": "on_screen",
+            "window": [
+              1,
+              8
+            ],
+            "agg": "min"
+          },
+          "expect": {
+            "op": ">=",
+            "value": 0.9
+          }
+        },
+        {
+          "name": "tower_seen_from_gate",
+          "kind": "probe",
+          "required": true,
+          "weight": 2,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "From eye height at the gate, most of the watchtower is in clear sight: nothing stands between them.",
+          "play": {
+            "name": "gate_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "sight",
+            "from": {
+              "actor": {
+                "tag": "Gate"
+              },
+              "offset": [
+                0,
+                0,
+                170.0
+              ]
+            },
+            "to": {
+              "tag": "Watchtower"
+            },
+            "field": "clear",
+            "window": [
+              1,
+              8
+            ],
+            "agg": "min"
+          },
+          "expect": {
+            "op": ">=",
+            "value": 0.6
+          }
+        },
+        {
+          "name": "stalls_off_the_road",
+          "kind": "probe",
+          "required": true,
+          "weight": 2,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "At every moment of a walk through the market, every stall stands clear of the road (a visible gap of most of a metre).",
+          "play": {
+            "name": "market_walk",
+            "seconds": 16,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Fountain"
+                  }
+                }
+              },
+              {
+                "t": 1.0,
+                "key": "W",
+                "press": true
+              },
+              {
+                "t": 14.0,
+                "key": "W",
+                "press": false
+              }
+            ]
+          },
+          "measure": {
+            "probe": "clearance",
+            "select": {
+              "tag": "Stall"
+            },
+            "to": {
+              "tag": "Road"
+            },
+            "field": "distance",
+            "of": "min",
+            "agg": "min"
+          },
+          "expect": {
+            "op": ">=",
+            "value": 75
+          }
+        },
+        {
+          "name": "lamps_evenly_spaced",
+          "kind": "probe",
+          "required": true,
+          "weight": 1,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "The street lamps along the road stand at even spacing.",
+          "play": {
+            "name": "market_walk",
+            "seconds": 16,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Fountain"
+                  }
+                }
+              },
+              {
+                "t": 1.0,
+                "key": "W",
+                "press": true
+              },
+              {
+                "t": 14.0,
+                "key": "W",
+                "press": false
+              }
+            ]
+          },
+          "measure": {
+            "probe": "spacing",
+            "select": {
+              "tag": "StreetLamp"
+            },
+            "field": "nn_spread",
+            "at": [
+              2
+            ]
+          },
+          "expect": {
+            "op": "<=",
+            "value": 0.15
+          }
+        },
+        {
+          "name": "square_lit",
+          "kind": "probe",
+          "required": true,
+          "weight": 1,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "Most of the market square gets the lamps' light.",
+          "play": {
+            "name": "market_walk",
+            "seconds": 16,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Fountain"
+                  }
+                }
+              },
+              {
+                "t": 1.0,
+                "key": "W",
+                "press": true
+              },
+              {
+                "t": 14.0,
+                "key": "W",
+                "press": false
+              }
+            ]
+          },
+          "measure": {
+            "probe": "coverage",
+            "box": [
+              -1200,
+              -1200,
+              1200,
+              1200
+            ],
+            "height": 100,
+            "grid": 6,
+            "field": "share",
+            "above": 20,
+            "at": [
+              2
+            ]
+          },
+          "expect": {
+            "op": ">=",
+            "value": 0.8
+          }
+        },
+        {
+          "name": "tower_whole_outline",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "The whole drawn outline of the watchtower fits inside the view from the gate.",
+          "play": {
+            "name": "gate_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "silhouette",
+            "select": {
+              "tag": "Watchtower"
+            },
+            "field": "inside",
+            "window": [
+              1,
+              8
+            ],
+            "agg": "min"
+          },
+          "expect": {
+            "op": ">=",
+            "value": 0.95
+          }
+        }
+      ]
+    },
+    {
+      "name": "still_works",
+      "checks": [
+        {
+          "name": "gate_view_exercised",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "The gate play really stands the player at the gate.",
+          "play": {
+            "name": "gate_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "pawn",
+            "field": "dist",
+            "to": {
+              "actor": {
+                "tag": "Gate"
+              }
+            },
+            "at": "end"
+          },
+          "expect": {
+            "op": "<=",
+            "value": 300
+          }
+        },
+        {
+          "name": "tavern_view_exercised",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "The tavern play really stands the player at the hearth.",
+          "play": {
+            "name": "tavern_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "TavernHearth"
+                },
+                "distance": 100.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "pawn",
+            "field": "dist",
+            "to": {
+              "actor": {
+                "tag": "TavernHearth"
+              }
+            },
+            "at": "end"
+          },
+          "expect": {
+            "op": "<=",
+            "value": 300
+          }
+        },
+        {
+          "name": "market_walk_exercised",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "The walk really crosses the market: the player moves about as far as at the start.",
+          "play": {
+            "name": "market_walk",
+            "seconds": 16,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Fountain"
+                  }
+                }
+              },
+              {
+                "t": 1.0,
+                "key": "W",
+                "press": true
+              },
+              {
+                "t": 14.0,
+                "key": "W",
+                "press": false
+              }
+            ]
+          },
+          "measure": {
+            "probe": "pawn",
+            "field": "moved",
+            "agg": "max"
+          },
+          "expect": {
+            "op": ">=",
+            "start_times": 0.8
+          }
+        },
+        {
+          "name": "tower_hidden_from_tavern",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "From the hearth inside the tavern, the tavern's walls hide the watchtower.",
+          "play": {
+            "name": "tavern_view",
+            "seconds": 8,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "TavernHearth"
+                },
+                "distance": 100.0,
+                "face": {
+                  "actor": {
+                    "tag": "Watchtower"
+                  }
+                }
+              }
+            ]
+          },
+          "measure": {
+            "probe": "sight",
+            "from": {
+              "actor": {
+                "tag": "TavernHearth"
+              },
+              "offset": [
+                0,
+                0,
+                170.0
+              ]
+            },
+            "to": {
+              "tag": "Watchtower"
+            },
+            "field": "clear",
+            "window": [
+              1,
+              8
+            ],
+            "agg": "max"
+          },
+          "expect": {
+            "op": "<=",
+            "value": 0.2
+          }
+        },
+        {
+          "name": "props_never_sunk",
+          "kind": "probe",
+          "required": true,
+          "weight": 0,
+          "needs": [
+            "boots_clean"
+          ],
+          "describe": "At no moment of the walk do two props of the market sink into each other.",
+          "play": {
+            "name": "market_walk",
+            "seconds": 16,
+            "every": 0.1,
+            "inputs": [
+              {
+                "t": 0.5,
+                "teleport_to": {
+                  "tag": "Gate"
+                },
+                "distance": 150.0,
+                "face": {
+                  "actor": {
+                    "tag": "Fountain"
+                  }
+                }
+              },
+              {
+                "t": 1.0,
+                "key": "W",
+                "press": true
+              },
+              {
+                "t": 14.0,
+                "key": "W",
+                "press": false
+              }
+            ]
+          },
+          "measure": {
+            "probe": "overlap",
+            "select": {
+              "tag": "Prop"
+            },
+            "depth": 5,
+            "field": "pairs",
+            "agg": "max"
+          },
+          "expect": {
+            "op": "==",
+            "value": 0
+          }
+        }
+      ]
+    }
+  ],
+  "rubric": [
+    {
+      "id": "R01",
+      "description": "From the gate, the watchtower is framed whole and in clear sight.",
+      "dimension": "游戏设计与体验",
+      "criterion_type": "Objective",
+      "criterion_necessity": "Explicit",
+      "type": "binary",
+      "weight": 10,
+      "checks": [
+        "tower_framed_from_gate",
+        "tower_seen_from_gate",
+        "tower_whole_outline"
+      ]
+    },
+    {
+      "id": "R02",
+      "description": "Every stall stands clear of the road.",
+      "dimension": "游戏设计与体验",
+      "criterion_type": "Objective",
+      "criterion_necessity": "Explicit",
+      "type": "binary",
+      "weight": 10,
+      "checks": [
+        "stalls_off_the_road"
+      ]
+    },
+    {
+      "id": "R03",
+      "description": "The lamps stand evenly along the road and light most of the square.",
+      "dimension": "游戏设计与体验",
+      "criterion_type": "Objective",
+      "criterion_necessity": "Explicit",
+      "type": "binary",
+      "weight": 7,
+      "checks": [
+        "lamps_evenly_spaced",
+        "square_lit"
+      ]
+    },
+    {
+      "id": "R04",
+      "description": "The game builds, boots and plays as before.",
+      "dimension": "工程与运行质量",
+      "criterion_type": "Objective",
+      "criterion_necessity": "Implicit",
+      "type": "binary",
+      "weight": 3,
+      "checks": [
+        "project_builds",
+        "boots_clean",
+        "gate_view_exercised",
+        "tavern_view_exercised",
+        "market_walk_exercised"
+      ]
+    },
+    {
+      "id": "R05",
+      "description": "Props sink into each other, or the tower shows through the tavern's walls.",
+      "dimension": "工程与运行质量",
+      "criterion_type": "Objective",
+      "criterion_necessity": "Implicit",
+      "type": "binary",
+      "weight": -7,
+      "checks": [
+        "props_never_sunk",
+        "tower_hidden_from_tavern"
+      ]
+    }
+  ],
+  "name": "market-feat-square-layout",
+  "title": "Rebuild the market square",
+  "instruction": "Rearrange the market so the watchtower greets visitors at the gate and remains wholly in view. Keep the stalls clear of the road for passing carts and the props clear of each other. Space the street lamps evenly and light the square. The tavern walls should still hide the tower from the hearth, and the market must remain walkable.",
+  "seed": {
+    "game": "market",
+    "commit": "1111111111111111111111111111111111111111",
+    "reference": "2222222222222222222222222222222222222222",
+    "kind": "feature"
+  }
+}
