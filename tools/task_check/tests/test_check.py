@@ -491,6 +491,8 @@ class Plays(unittest.TestCase):
             unreal.Project(tmp, machine, "t").build(60)
             self.assertEqual(seen["argv"][1:4], ["GameEditor", "Win64", "Development"])
             self.assertIn("-DisableAdaptiveUnity", seen["argv"])
+            # UBT's own log is the copy's: the machine's shared one clashes when two builds run at once
+            self.assertIn(f"-Log={Path(tmp) / 'Saved' / 'Logs' / unreal.UBT_LOG}", seen["argv"])
 
 
 class Cli(unittest.TestCase):

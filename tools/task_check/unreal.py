@@ -8,7 +8,8 @@ The engine is the one the machine config gives for the project's EngineAssociati
   .cpp on its own; the developer's checkout builds unity files, and so does the checker. A Live Coding session holds a
   mutex named after UnrealEditor.exe, so any editor on the machine, on any game, stops UBT with "Unable to build while
   Live Coding is active": -NoHotReloadFromIDE skips that guard, and a scratch copy's DLLs are its own. A build that
-  still reports the line is retried: see build);
+  still reports the line is retried: see build), -Log=<copy>/Saved/Logs/UBT-build.txt (UBT_LOG: UBT's own log, the
+  copy's, never the machine's shared one);
 - play: UnrealEditor.exe <uproject> [map] -game offscreen at 960x540 (a mobile game, whose copy has a Platform.json:
   the mobile renderer at the phone's size, MOBILE_FLAGS and validate-game.py PHONE_SIZE), a fixed 30 fps, with -TaskProbe and its flags
   (-TaskProbeOut, -TaskProbeSeconds, -TaskProbeShots, -TaskProbeInputs, -TaskProbeQueries, -TaskProbeEvery), the log
@@ -38,6 +39,9 @@ NO_LIVE_CODING_GUARD = "-NoHotReloadFromIDE"  # UBT: skip the machine-wide Live 
 NO_LIVE_CODING = "-LiveCoding=false"  # the editor: never start a Live Coding session (LiveCodingModule.cpp)
 LIVE_CODING_BLOCKED = "Unable to build while Live Coding is active"
 LIVE_CODING_RETRY_SECONDS = 60
+# UBT's own log, in the copy's Saved/Logs (-Log=): the default, %LOCALAPPDATA%\UnrealBuildTool\Log.txt, is one file for
+# every build on the machine, which a build starting while another runs fails to move aside
+UBT_LOG = "UBT-build.txt"
 LIVE_CODING_RETRY_LIMIT = 30 * 60
 SHOT_SIZE = (960, 540)
 # a mobile game's play (docs/task-probes.md, section 1.1): the engine's mobile renderer at the phone's size, by how the
@@ -383,7 +387,8 @@ class Project:
         waits and tries again, up to LIVE_CODING_RETRY_LIMIT seconds, and says how many times in its output. Any other
         failure, or the same line once the limit is up, comes back as it is."""
         argv = [self.machine.build_bat(), seeds.editor_target(self.folder), "Win64", "Development",
-                f"-Project={self.uproject()}", "-WaitMutex", UNITY, NO_LIVE_CODING_GUARD, *args]
+                f"-Project={self.uproject()}", "-WaitMutex", UNITY, NO_LIVE_CODING_GUARD,
+                f"-Log={self.folder / 'Saved' / 'Logs' / UBT_LOG}", *args]
         retries, waited = 0, 0
         while True:
             found = self.machine.job(f"task-check build {self.label}", argv, self.folder, timeout)
