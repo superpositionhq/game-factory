@@ -4,7 +4,7 @@ game-factory, godot-game-factory and unity-game-factory.
 These rules hold a task written under docs/task-strength.md: a task that carries a `lead:<kind>` tag. A task without
 one (every task written before 2026-12-03) is left as it was, so no task that exists can fail on them.
 
-errors(t) is what a tagged task breaks; mix_errors(leads) what a game whose every task is tagged breaks;
+errors(t) is what a tagged task breaks; mix_errors(leads, genre) what a game whose every task is tagged breaks;
 widget_text_share(t) the share of a task's positive weight that reads UI text or rectangles."""
 
 import math
@@ -12,6 +12,13 @@ import math
 LEAD = 'lead:'
 # The task kinds a task can be led by (docs/task-strength.md, section 1).
 LEADS = ('hud', 'physics', 'scene', 'ai', 'animation', 'procgen', 'save', 'perf', 'audio', 'rules')
+GENRE = 'genre:'
+# The game's category, as a tag on each of its tasks (the buyer's eight categories).
+GENRES = ('action-combat', 'movement', 'racing-sports', 'casual-puzzle', 'board-card-strategy', 'management-simulation',
+          'survival-building', 'narrative-adventure')
+# Genres with little physics (owner, 2026-12-03): tasks led by rules, ai or procgen count toward their floor of 2.
+LIGHT_PHYSICS = ('casual-puzzle', 'board-card-strategy', 'narrative-adventure')
+MECHANISM_STANDINS = ('rules', 'ai', 'procgen')
 UI_PROBES = ('ui', 'widgets', 'seen')                  # measures that read UI text or UI rectangles
 NO_OUTCOME = ('builds', 'boots', 'still_works', 'quality')
 EXERCISED = '_exercised'                               # the name ending of an exercise-minimum probe
@@ -31,6 +38,22 @@ def lead(t):
     if len(tags) != 1 or tags[0][len(LEAD):] not in LEADS:
         return None
     return tags[0][len(LEAD):]
+
+
+def genre(t):
+    """The task's genre tag, '' when it has none, or None when its genre tags are wrong."""
+    tags = [x for x in (t.get('tags') or []) if isinstance(x, str) and x.startswith(GENRE)]
+    if not tags:
+        return ''
+    if len(tags) != 1 or tags[0][len(GENRE):] not in GENRES:
+        return None
+    return tags[0][len(GENRE):]
+
+
+def game_genre(tags):
+    """The genre of a game from its tasks' tags ({name: tags}): the one genre its tasks name, else ''."""
+    found = {genre({'tags': v}) for v in tags.values()} - {''}
+    return found.pop() if len(found) == 1 and None not in found else ''
 
 
 def _checks(t):
@@ -162,6 +185,8 @@ def errors(t):
     if kind is None:
         return [f'its tags hold more than one lead, or a lead not one of {", ".join(LEAD + k for k in LEADS)}']
     errs = []
+    if genre(t) is None:
+        errs.append(f'its tags hold more than one genre, or a genre not one of {", ".join(GENRE + g for g in GENRES)}')
     if not t.get('rubric'):
         errs.append("a led task carries the buyer's rubric (weights 10, 7, 3 and penalties)")
     if kind != 'hud':
@@ -187,10 +212,12 @@ def errors(t):
     return errs
 
 
-def mix_errors(leads):
+def mix_errors(leads, genre_of_game=''):
     """What a game's tasks ({name: lead kind}) break of the mix rule, when every task carries a lead tag: at most one
     task in five led by the HUD, at least two in five by physics or a mechanism, at least one in five by scene
-    composition. Untagged tasks (None or '') leave the rule unchecked."""
+    composition. In a casual-puzzle, board-card-strategy or narrative-adventure game (`genre_of_game`, from the tasks'
+    genre: tags), tasks led by rules, ai or procgen count toward the two. Untagged tasks (None or '') leave the rule
+    unchecked."""
     if not leads or any(not k for k in leads.values()):
         return []
     n, errs = len(leads), []
@@ -198,9 +225,11 @@ def mix_errors(leads):
     most_hud, least_physics, least_scene = max(1, n // 5), max(2, math.floor(2 * n / 5)), max(1, n // 5)
     if count['hud'] > most_hud:
         errs.append(f'{count["hud"]} of {n} tasks led by the HUD, menus or text (lead:hud): at most {most_hud}')
-    if count['physics'] < least_physics:
-        errs.append(f'{count["physics"]} of {n} tasks led by physics or a mechanism (lead:physics): at least '
-                    f'{least_physics}')
+    light = genre_of_game in LIGHT_PHYSICS
+    hard = count['physics'] + (sum(count[k] for k in MECHANISM_STANDINS) if light else 0)
+    if hard < least_physics:
+        kinds = 'lead:physics, lead:rules, lead:ai or lead:procgen' if light else 'lead:physics'
+        errs.append(f'{hard} of {n} tasks led by physics or a mechanism ({kinds}): at least {least_physics}')
     if count['scene'] < least_scene:
         errs.append(f'{count["scene"]} of {n} tasks led by scene composition (lead:scene): at least {least_scene}')
     return errs

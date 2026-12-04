@@ -2172,7 +2172,7 @@ def check_repo_tasks(rep, repo, files=None):
         rep.error(a, f'{ref}: {e} (write-tasks section 1)')
     report_task_bar(rep, a, ref, large_task_errors(tags))
     leads = {n: task_strength.lead({'tags': v}) for n, v in tags.items()}
-    report_strength(rep, a, ref, task_strength.mix_errors(leads))
+    report_strength(rep, a, ref, task_strength.mix_errors(leads, task_strength.game_genre(tags)))
     for n in task_strength.second_solution_missing(workflow_rows(repo, ref), sorted(n for n, k in leads.items() if k)):
         report_strength(rep, a, f'{ref}:Tasks/{n}.json', 'no task.write row in tasks-workflow.jsonl names a second, '
                        'different correct solution (params.second_solution)')
@@ -2413,7 +2413,8 @@ def check_tasks(rep, area, v, m):
         rep.error(a, f'Tasks/: {e}')
     report_task_bar(rep, a, 'Tasks/', large_task_errors(tags))
     report_strength(rep, a, 'Tasks/', task_strength.mix_errors({n: task_strength.lead({'tags': v})
-                                                                     for n, v in tags.items()}))
+                                                                     for n, v in tags.items()},
+                                                                     task_strength.game_genre(tags)))
     if commits is None and folders:
         rep.note(a, 'seed commits not checked against History/ (bundle not unpacked: --quick)')
     mt = m.get('tasks')

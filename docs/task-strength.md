@@ -42,6 +42,20 @@ Most of a game's tasks are about how the world behaves and how it is built.
 `lead:scene` (for n tasks: at most max(1, n/5 rounded down) HUD, at least max(2, 2n/5 rounded down) physics, at least
 max(1, n/5 rounded down) scene). The validator checks it on a game whose every task carries a lead tag.
 
+**Genres with little physics (owner, 2026-12-03).** In a casual-puzzle, board-card-strategy or narrative-adventure
+game, tasks led by `rules`, `ai` or `procgen` count toward the floor of 2 hard tasks in 5, beside `physics`. Every other
+genre keeps the floor of 2 physics or mechanism tasks. The HUD cap and the quarter rule below hold for every genre.
+Each task names the game's genre in one more tag, the same on every task of the game: `genre:action-combat`,
+`genre:movement`, `genre:racing-sports`, `genre:casual-puzzle`, `genre:board-card-strategy`,
+`genre:management-simulation`, `genre:survival-building` or `genre:narrative-adventure`. Without a genre tag the
+physics floor holds as for any other genre.
+
+**A gameplay feature is checked through the game's state and what happens in the world, never through the words on
+the HUD.** Fuel that runs out is the fuel's value reaching 0 and the engine stopping; a car knocked out is the car
+outside the ring; a wave cleared is no foe left. A probe of the HUD's text passes a build that prints the right words
+over the wrong state, and that is the main reason the tasks measured so far were easy (below). The HUD's words are
+checked only where the ask is the HUD itself, and then beside a check of the state they report.
+
 **Widget text carries at most a quarter.** In every task that is not `lead:hud`, the checks that read UI text or UI
 rectangles (`ui`, `widgets`, `seen`) carry at most 25% of the positive weight (the rubric's, each item's weight shared
 by its checks). A gameplay outcome is read from the world: the fuel itself, not the gauge's number; the car out of the
@@ -257,8 +271,8 @@ Each task's `task.write` row in `tasks-workflow.jsonl` (the tasks branch) carrie
 On every task with a lead tag (an error; `--strength-bar warn` makes it a warning): one valid lead; a rubric with a
 penalty item that names a probe; widget text at most 25% of the positive weight unless `lead:hud`; at least one
 two-sided pair; a required `*_exercised` probe on every task play that holds an outcome probe; at least 2 whole-play
-invariant probes on at least 2 task plays; a `second_solution` note. On a game whose every task has a lead tag: the
-mix rule. The rest of this document is judged in the session.
+invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note. On a game whose
+every task has a lead tag: the mix rule, with the genre exception of section 1. The rest of this document is judged in the session.
 
 ## 8. Example: the strength checks of one task
 
@@ -268,7 +282,7 @@ checks). `tools/tests/test_task_strength.py` holds this example to the rules.
 
 ```json
 {
- "tags": ["long-thread", "lead:physics"],
+ "tags": ["long-thread", "lead:physics", "genre:racing-sports"],
  "milestones": [
   {"name": "builds", "checks": [
    {"name": "editor_builds", "kind": "build", "weight": 0}

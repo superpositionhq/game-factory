@@ -151,6 +151,27 @@ class Rules(unittest.TestCase):
         ten = {str(n): k for n, k in enumerate(['physics'] * 4 + ['scene'] * 2 + ['hud'] * 2 + ['ai'] * 2)}
         self.assertEqual(ts.mix_errors(ten), [])
 
+    def test_mix_in_genres_with_little_physics(self):
+        five = {'a': 'rules', 'b': 'ai', 'c': 'scene', 'd': 'hud', 'e': 'save'}
+        self.assertEqual(len(ts.mix_errors(five)), 1)
+        self.assertEqual(len(ts.mix_errors(five, 'action-combat')), 1)
+        for g in ('casual-puzzle', 'board-card-strategy', 'narrative-adventure'):
+            self.assertEqual(ts.mix_errors(five, g), [])
+        two_hud = dict(five, e='hud')
+        self.assertTrue(any('lead:hud' in e for e in ts.mix_errors(two_hud, 'casual-puzzle')))
+        no_scene = dict(five, c='procgen')
+        self.assertTrue(any('lead:scene' in e for e in ts.mix_errors(no_scene, 'board-card-strategy')))
+
+    def test_genre_tags(self):
+        self.assertEqual(ts.game_genre({'a': ['genre:casual-puzzle'], 'b': ['genre:casual-puzzle', 'lead:ai']}),
+                         'casual-puzzle')
+        self.assertEqual(ts.game_genre({'a': ['genre:casual-puzzle'], 'b': ['genre:movement']}), '')
+        self.assertEqual(ts.game_genre({'a': ['lead:ai']}), '')
+        t = full_example()
+        self.assertEqual(ts.genre(t), 'racing-sports')
+        t['tags'] = t['tags'] + ['genre:chess']
+        self.assertTrue(any('genre' in e for e in ts.errors(t)))
+
     def test_second_solution_note(self):
         rows = [{'op': 'task.write', 'target': 'Tasks/a.json', 'params': {'second_solution': 'joints that break'}},
                 {'op': 'task.write', 'target': 'Tasks/b.json', 'params': {}}]

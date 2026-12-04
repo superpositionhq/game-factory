@@ -289,21 +289,26 @@ example in this engine's probes:
 1. **Its lead.** The task carries one `lead:<kind>` tag (`physics`, `scene`, `ai`, `animation`, `procgen`, `save`,
    `perf`, `audio`, `rules`, `hud`). Of every 5 tasks of a game, at most 1 is led by the HUD, menus or text, at least
    2 by physics or a mechanism, at least 1 by scene composition (layout, placement, structure, camera framing, light,
-   level geometry that plays). In a task not led by the HUD, checks that read UI text or UI rectangles carry at most a
-   quarter of the positive weight: read the world state the HUD reports.
-2. **Coupled two-sided checks**: for each feature, a gentle play that must never do X and a hard play that must
+   level geometry that plays). In a casual-puzzle, board-card-strategy or narrative-adventure game (a `genre:` tag on
+   each task), tasks led by `rules`, `ai` or `procgen` count toward the 2. In a task not led by the HUD, checks that
+   read UI text or UI rectangles carry at most a quarter of the positive weight, in every genre.
+2. **A gameplay feature is checked through the game's state and what happens in the world, never through the words
+   on the HUD.** Fuel running out is the fuel at 0 and the engine stopped, not a "FUEL EMPTY" label; a car knocked out
+   is the car outside the ring, not a banner. A HUD text check passes a build that prints the right words over the
+   wrong state: it is the main reason the tasks measured so far were easy.
+3. **Coupled two-sided checks**: for each feature, a gentle play that must never do X and a hard play that must
    always do X, the same measure on both.
-3. **Exercise minimums**: a required `*_exercised` probe on every task play that holds an outcome, proving the
+4. **Exercise minimums**: a required `*_exercised` probe on every task play that holds an outcome, proving the
    behaviour happened enough to be judged.
-4. **Invariants over the whole play**: "never" and "always" as `min` or `max` over every sample at 0.1 s, on several
+5. **Invariants over the whole play**: "never" and "always" as `min` or `max` over every sample at 0.1 s, on several
    plays (other routes, other spots), never one reading at the end.
-5. **Shortcut counter-checks**: for each shortcut the task invites (presence only, less passes, nothing passes, one
+6. **Shortcut counter-checks**: for each shortcut the task invites (presence only, less passes, nothing passes, one
    value, sign not effect, always yes), its counter-check, as a rubric penalty item or a required weight-0 check where
    the start passes it; and the hidden house-rule penalty for a controls manual left on screen.
-6. **Mechanisms the engine does not give**, checked through physical results (stillness after the last disturbance,
+7. **Mechanisms the engine does not give**, checked through physical results (stillness after the last disturbance,
    nothing rising above where it fell from, nothing inside a band it must not enter, things resting where they are
    supported), never through which component a build used.
-7. **Fairness in the same rule**: name a second, different correct solution in the task's hidden notes
+8. **Fairness in the same rule**: name a second, different correct solution in the task's hidden notes
    (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`) and hold every check to it; checks read
    results; hidden pass lines stay hidden; nothing asserts a name, order, format or timing the instruction does not
    give.
@@ -1189,7 +1194,7 @@ Read each task this way:
   task without the buyer's rubric or without a penalty item that names a probe, checks of UI text or UI rectangles
   over 25% of the positive weight outside `lead:hud`, no two-sided pair, a task play with an outcome probe and no
   `*_exercised` probe on it, fewer than 2 whole-play invariant probes on 2 task plays, and a task with no
-  `second_solution` note; on a game whose every task has a lead tag, the mix rule (docs/task-strength.md, section 7).
+  `second_solution` note; on a game whose every task has a lead tag, the mix rule with its genre exception (docs/task-strength.md, sections 1 and 7).
   `--strength-bar warn` makes these warnings. A task without a lead tag is never held to them.
 - `limits`: 400 turns, 480 min, 150 USD, 1800 s tool timeout unless the task needs more; a long thread needs room.
 - `tools/validate-game.py` fails a task that is `easy`, has no `seed.reference`, has fewer than 3 required probes
