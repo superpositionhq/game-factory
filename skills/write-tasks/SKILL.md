@@ -1463,6 +1463,31 @@ Before accepting a check, the reference and a second correct implementation must
 incorrect implementation must fail it. Useful cases are constant-speed falling, energy injected on each bounce,
 slow drift after landing, visible shaking, and a fixed HUD value while its underlying state changes.
 
+## Optional support at rest
+
+`{"probe":"track","select":{"tag":"ShelfItem"},"reduce":"unsupported_at_rest"}` with `{"op":"==","value":0}` checks that
+what the instruction says comes to rest is held up by what is under it. It reads the seconds a selected body spends at
+rest without support. At rest means slower than 2 cm/s with no input for at least four ticks. Without support means
+any of: held in place by the game (kinematic, frozen, not simulated, gravity off, its fall locked); pinned by a joint
+or constraint to the world or to something held; nothing of its underside within 1 cm of a collider that blocks it;
+its centre of mass more than 1 cm outside the area its contacts span; or sunk deeper than `depth` (default 2 cm,
+in centimetres) into another collider. Short slips of three ticks or fewer are ignored.
+
+Why: a game can make a stack, a dropped item or a placed prop look settled by freezing it, pinning it with a hidden
+joint, or letting it hang a little above or inside the surface. A player sees the difference as an object floating
+or clipping; the engine's physics never leaves a resting body like that.
+
+Use it only where the instruction says things fall, stack, land or rest (a crate dropped on a deck stays where it
+lands; books stacked on a shelf). Support is read from below, so do not use it on things the instruction lets lean on
+a wall, hang from a visible rope or sit in a holder. If the instruction asks for an object held or hung in place,
+add `"allow":["held"]` or `"allow":["pinned"]`; the object must then still sit on something, unless both are allowed
+and that is what the instruction describes. Select only the bodies the instruction is about.
+
+Before accepting the check, the reference must read 0, and so must a second correct build (different sizes, a
+staggered stack, a body resting near the edge of a ledge). A deliberately wrong build must fail it: an item frozen
+in mid-air, one frozen after it starts to fall, one held up by a joint to the world, or one sunk into the floor on a
+hidden collider.
+
 ## Optional contact: penetration, tunnelling and gap at impact
 
 `contact` adds a check only when a task names it. Use it where the instruction asks for a contact behaviour a player

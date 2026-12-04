@@ -123,6 +123,8 @@
 #include "Misc/FileHelper.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "Rendering/SkeletalMeshLODRenderData.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/DrawElements.h"
@@ -9116,6 +9118,9 @@ static int32 ContactsOf(const AActor* A, UWorld* World)
 	}
 	return Touching.Num();
 }
+
+static void PinsOf(UWorld* World, TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Out);
+static void RestOf(AActor* A, UWorld* World, const TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Pins, TArray<TSharedPtr<FJsonValue>>& Row);
 }
 
 void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bool bInput)
@@ -9141,10 +9146,17 @@ void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bo
 			}
 			Q.TrackFrames.SetNum(Q.TrackActors.Num());
 			Q.bTrackFound = Q.TrackActors.Num() > 0;
+			Q.Def->TryGetBoolField(TEXT("support"), Q.bTrackSupport);
+		}
+		if (Q.bTrackSupport && !Q.bTrackPinsRead)
+		{
+			Q.TrackPins.Reset();
+			TaskProbe::PinsOf(World, Q.TrackPins);
+			Q.bTrackPinsRead = true;
 		}
 		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
 		{
-			const AActor* A = Q.TrackActors[i].Get();
+			AActor* A = Q.TrackActors[i].Get();
 			if (!A)
 			{
 				continue;
@@ -9166,6 +9178,10 @@ void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bo
 			}
 			Row.Add(Body ? StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNumber>(Body->GetMass()))
 				: StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNull>()));
+			if (Q.bTrackSupport)
+			{
+				TaskProbe::RestOf(A, World, Q.TrackPins, Row);
+			}
 			Q.TrackFrames[i].Add(MakeShared<FJsonValueArray>(Row));
 		}
 	}
@@ -9188,6 +9204,7 @@ void FTaskProbeQueries::SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out)
 		Q.TrackFrames[i].Reset();
 		Rows.Add(MakeShared<FJsonValueObject>(Row));
 	}
+	Q.bTrackPinsRead = false;
 	Out.SetArrayField(TEXT("rows"), Rows);
 	if (World)
 	{
@@ -9289,6 +9306,185 @@ static double ContactSize(const TArray<FContactShape>& Shapes)
 		All += FBox(-Half, Half).TransformBy(S.At);
 	}
 	return All.IsValid ? All.GetSize().GetMin() : 0.0;
+}
+}
+
+namespace TaskProbe
+{
+static constexpr float SupportReach = 1.0f;  // cm: a point of an actor's underside this near collision below it rests on it (tracks.REACH)
+static constexpr float SupportRestSpeed = 10.0f;  // cm/s: support is read below this speed (tracks.REST_SPEED, 2 cm/s, with room)
+static constexpr int32 SupportGrid = 7;  // columns a side under an actor where its support is looked for, and one under its centre of mass
+
+/** Whether physics does not move a component down: not simulating, its gravity off, its Z locked. */
+static bool HeldInPlace(const UPrimitiveComponent* P)
+{
+	if (!P || !P->IsSimulatingPhysics() || !P->IsGravityEnabled())
+	{
+		return true;
+	}
+	const FBodyInstance* BI = P->GetBodyInstance();
+	return BI && ((BI->DOFMode == EDOFMode::SixDOF && BI->bLockZTranslation) || BI->DOFMode == EDOFMode::XYPlane);
+}
+
+/** The components a physics constraint ties to nothing or to something held in place, and those a physics handle
+ *  holds: pinned. */
+static void PinsOf(UWorld* World, TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Out)
+{
+	for (TObjectIterator<UPhysicsConstraintComponent> It; It; ++It)
+	{
+		UPhysicsConstraintComponent* C = *It;
+		if (!C || C->GetWorld() != World || !C->IsRegistered() || C->IsBroken())
+		{
+			continue;
+		}
+		UPrimitiveComponent* C1 = nullptr;
+		UPrimitiveComponent* C2 = nullptr;
+		FName B1, B2;
+		C->GetConstrainedComponents(C1, B1, C2, B2);
+		if (C1 && (!C2 || HeldInPlace(C2)))
+		{
+			Out.Add(C1);
+		}
+		if (C2 && (!C1 || HeldInPlace(C1)))
+		{
+			Out.Add(C2);
+		}
+	}
+	for (TObjectIterator<UPhysicsHandleComponent> It; It; ++It)
+	{
+		if (*It && It->GetWorld() == World && It->GetGrabbedComponent())
+		{
+			Out.Add(It->GetGrabbedComponent());
+		}
+	}
+}
+
+static double Cross2(const FVector2D& O, const FVector2D& A, const FVector2D& B)
+{
+	return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X);
+}
+
+/** How far C lies outside the convex hull of Points (0 inside or on it). */
+static double Outside(const FVector2D& C, TArray<FVector2D> Points)
+{
+	Points.Sort([](const FVector2D& P, const FVector2D& Q) { return P.X != Q.X ? P.X < Q.X : P.Y < Q.Y; });
+	TArray<FVector2D> Hull;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		const int32 Start = Hull.Num();
+		for (int32 i = 0; i < Points.Num(); ++i)
+		{
+			const FVector2D& P = Points[Pass == 0 ? i : Points.Num() - 1 - i];
+			while (Hull.Num() >= Start + 2 && Cross2(Hull[Hull.Num() - 2], Hull[Hull.Num() - 1], P) <= 0)
+			{
+				Hull.Pop();
+			}
+			Hull.Add(P);
+		}
+		Hull.Pop();
+	}
+	if (Hull.Num() == 0)
+	{
+		return FVector2D::Distance(C, Points[0]);
+	}
+	bool bInside = Hull.Num() >= 3;
+	double Nearest = TNumericLimits<double>::Max();
+	for (int32 i = 0; i < Hull.Num(); ++i)
+	{
+		const FVector2D& A = Hull[i];
+		const FVector2D& B = Hull[(i + 1) % Hull.Num()];
+		if (Hull.Num() >= 3 && Cross2(A, B, C) < 0)
+		{
+			bInside = false;
+		}
+		const FVector2D AB = B - A;
+		const double Len = AB.SizeSquared();
+		const double T = Len > 0 ? FMath::Clamp(FVector2D::DotProduct(C - A, AB) / Len, 0.0, 1.0) : 0.0;
+		Nearest = FMath::Min(Nearest, FVector2D::Distance(C, A + AB * T));
+	}
+	return bInside ? 0.0 : Nearest;
+}
+
+/** A track row's support fields (game grader 1.54.0, WP7), [held, pinned, support, sink]: held 1 when physics does not
+ *  move its root down (HeldInPlace); pinned 1 when a constraint or a physics handle pins it (PinsOf); support, how far
+ *  (cm) its centre of mass lies outside the hull of its support points, -1 with none: the columns of a SupportGrid x
+ *  SupportGrid grid over its root's bounds (and the one under its centre of mass) where its root's underside, below
+ *  its centre of mass, is within SupportReach of collision that blocks it both ways; sink, how deep (cm) its shapes
+ *  sit in any other collision (ContactShapesOf, ComputePenetration). Nulls while it moves faster than SupportRestSpeed. */
+static void RestOf(AActor* A, UWorld* World, const TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Pins, TArray<TSharedPtr<FJsonValue>>& Row)
+{
+	UPrimitiveComponent* P = Cast<UPrimitiveComponent>(A->GetRootComponent());
+	if (!World || A->GetVelocity().Size() >= SupportRestSpeed)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Row.Add(MakeShared<FJsonValueNull>());
+		}
+		return;
+	}
+	const double Held = HeldInPlace(P) ? 1.0 : 0.0;
+	double Pinned = 0.0;
+	for (const TWeakObjectPtr<const UPrimitiveComponent>& Pin : Pins)
+	{
+		Pinned = Pin.Get() && Pin.Get() == P ? 1.0 : Pinned;
+	}
+	double Support = -1.0;
+	if (P && P->IsCollisionEnabled())
+	{
+		FVector Com = P->Bounds.Origin;
+		if (const FBodyInstance* BI = P->GetBodyInstance(); BI && BI->IsValidBodyInstance())
+		{
+			Com = BI->GetCOMPosition();
+		}
+		const FBox Box = P->Bounds.GetBox();
+		FCollisionQueryParams Own(SCENE_QUERY_STAT(TaskProbeSupport), false);
+		FCollisionQueryParams Others(SCENE_QUERY_STAT(TaskProbeSupport), false, A);
+		TArray<FVector2D> Points;
+		for (int32 k = 0; k <= SupportGrid * SupportGrid; ++k)
+		{
+			const bool bCentre = k == SupportGrid * SupportGrid;
+			const double X = bCentre ? Com.X : FMath::Lerp(Box.Min.X, Box.Max.X, (k % SupportGrid) / double(SupportGrid - 1));
+			const double Y = bCentre ? Com.Y : FMath::Lerp(Box.Min.Y, Box.Max.Y, (k / SupportGrid) / double(SupportGrid - 1));
+			FHitResult Under;
+			if (!P->LineTraceComponent(Under, FVector(X, Y, Box.Min.Z - 100.0), FVector(X, Y, Box.Max.Z + 100.0), Own)
+				|| Under.ImpactPoint.Z > Com.Z)
+			{
+				continue;
+			}
+			FHitResult Below;
+			if (World->LineTraceSingleByObjectType(Below, Under.ImpactPoint + FVector(0, 0, SupportReach),
+					Under.ImpactPoint - FVector(0, 0, SupportReach), FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Others))
+			{
+				const UPrimitiveComponent* C = Below.GetComponent();
+				if (C && C->GetOwner() != A && C->GetCollisionResponseToChannel(P->GetCollisionObjectType()) == ECR_Block
+					&& P->GetCollisionResponseToChannel(C->GetCollisionObjectType()) == ECR_Block)
+				{
+					Points.Add(FVector2D(X, Y));
+				}
+			}
+		}
+		Support = Points.Num() > 0 ? Outside(FVector2D(Com.X, Com.Y), Points) : -1.0;
+	}
+	double Sink = 0.0;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeSupport), false, A);
+	for (const FContactShape& S : ContactShapesOf(A))
+	{
+		TArray<FOverlapResult> Hits;
+		World->OverlapMultiByObjectType(Hits, S.At.GetLocation(), S.At.GetRotation(), FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), S.Shape, Params);
+		for (const FOverlapResult& Hit : Hits)
+		{
+			UPrimitiveComponent* C = Hit.GetComponent();
+			FMTDResult MTD;
+			if (C && C->GetOwner() != A && C->ComputePenetration(MTD, S.Shape, S.At.GetLocation(), S.At.GetRotation()))
+			{
+				Sink = FMath::Max(Sink, (double)MTD.Distance);
+			}
+		}
+	}
+	for (const double X : {Held, Pinned, Support, Sink})
+	{
+		Row.Add(MakeShared<FJsonValueNumber>(X));
+	}
 }
 }
 

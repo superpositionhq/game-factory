@@ -440,6 +440,9 @@ private:
 		bool bTrackFound = false;  // track: its actors were found (at the first tick its select matched any)
 		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
 		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
+		bool bTrackSupport = false;  // track (1.54.0): its frames carry each actor's support (unsupported_at_rest)
+		bool bTrackPinsRead = false;  // track: TrackPins found since the previous sample
+		TArray<TWeakObjectPtr<const UPrimitiveComponent>> TrackPins;  // track: what constraints and physics handles pin
 		TArray<TaskProbe::FContactBody> ContactBodies;  // contact: each a actor read, in the order first read
 	};
 

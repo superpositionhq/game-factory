@@ -6369,8 +6369,43 @@
     },
     "TrackMeasure": {
       "additionalProperties": false,
-      "description": "(game grader 1.52.0; docs/planning/2026-12-03_verifier-strength/decisions.md, WP2) The actors `select` matches\n(the first TRACK_BODIES), followed every tick of the play (30 a second): where each is, its velocity, how many\nthings it touches (other collision within 1 cm of its root's shape) and whether the play was sending input, reduced\nper actor by `reduce` (tracks.py) and over the actors by `of` (default max: the worst one):\n\n- free_fall: the largest error of its vertical acceleration from the world's gravity, as a share of g, over its\n  airborne ticks (no contact, no input): a body that falls as the engine drops it reads near 0, a canned fall at\n  constant speed near 1;\n- energy_gain: the largest rise of its energy per kg (cm^2/s^2) with no input between: a passive body never gains\n  energy; a bounce that keeps its height does;\n- still_after: the largest distance (cm) it moves, `settle` s after its last disturbance (input, or a change in\n  what it touches), to the play's end, a slip back within 3 ticks excused; a body that never settles reads past\n  any line (inf);\n- jitter: the ticks of visible shaking (a run of 4 or more second differences of position, each above `noise` cm\n  and reversing the one before).\n\n`window` [t0, t1] keeps the ticks inside it. An actor the select stops matching is followed while it exists.",
+      "description": "(game grader 1.52.0; docs/planning/2026-12-03_verifier-strength/decisions.md, WP2) The actors `select` matches\n(the first TRACK_BODIES), followed every tick of the play (30 a second): where each is, its velocity, how many\nthings it touches (other collision within 1 cm of its root's shape) and whether the play was sending input, reduced\nper actor by `reduce` (tracks.py) and over the actors by `of` (default max: the worst one):\n\n- free_fall: the largest error of its vertical acceleration from the world's gravity, as a share of g, over its\n  airborne ticks (no contact, no input): a body that falls as the engine drops it reads near 0, a canned fall at\n  constant speed near 1;\n- energy_gain: the largest rise of its energy per kg (cm^2/s^2) with no input between: a passive body never gains\n  energy; a bounce that keeps its height does;\n- still_after: the largest distance (cm) it moves, `settle` s after its last disturbance (input, or a change in\n  what it touches), to the play's end, a slip back within 3 ticks excused; a body that never settles reads past\n  any line (inf);\n- jitter: the ticks of visible shaking (a run of 4 or more second differences of position, each above `noise` cm\n  and reversing the one before).\n- unsupported_at_rest (1.54.0, WP7): the seconds it spends at rest (slower than 2 cm/s, no input, 4 ticks or more)\n  without support: held in place (not simulating physics, gravity off, its Z locked), pinned by a physics\n  constraint or a physics handle to the world or to something not simulating, nothing of its root's underside within\n  1 cm of collision that blocks it, its centre of mass more than 1 cm outside the hull of those points, or sunk\n  deeper than `depth` cm into other collision; runs of 3 ticks or fewer excused. `allow` lifts \"held\" or \"pinned\"\n  where the instruction asks for an actor held or hung in place. Read only for this reducer (its own query).\n\n`window` [t0, t1] keeps the ticks inside it. An actor the select stops matching is followed while it exists.",
       "properties": {
+        "allow": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "held",
+                  "pinned"
+                ],
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allow"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Depth"
+        },
         "noise": {
           "default": 0.2,
           "exclusiveMinimum": 0,
@@ -6398,7 +6433,8 @@
             "free_fall",
             "energy_gain",
             "still_after",
-            "jitter"
+            "jitter",
+            "unsupported_at_rest"
           ],
           "title": "Reduce",
           "type": "string"

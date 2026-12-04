@@ -18,24 +18,40 @@ frames in metres with the up axis last (z), so the reducers are one code for eve
   the play (its check fails, and an exercise minimum says why).
 - jitter: how many frames are visible shaking: on any axis, in a run of SHAKE or more second differences of position in a
   row, each above `noise` (m) and reversing the one before. A fall, a slide or a bounce reads 0.
+- unsupported_at_rest (game grader 1.54.0, WP7): the time (s) the body spends at rest (slower than REST_SPEED, no
+  input, for more than RECOVER frames in a row) without support: held in place by the game (kinematic, frozen, its
+  gravity off or its fall locked; not simulated at all), pinned by a constraint to the world or to something held,
+  with nothing under it (no point of its underside within REACH of another collider that blocks it), its centre of
+  mass more than EDGE_OUT outside what holds it up (the hull of those points), or sunk into another collider deeper
+  than `depth`. An unsupported run of RECOVER frames or fewer is excused. `allow` lifts "held" or "pinned" for a task
+  whose instruction asks for a body held or hung in place. Its frames carry four more fields: the plugin reads them
+  only for this reducer's query.
 - agree: the share of sample pairs where series a equals series b within `tolerance`, b read `lag` samples later (a
   HUD number and the state it shows). A sample either side read nothing for counts as a disagreement."""
 
 import math
 
-REDUCERS = ("free_fall", "energy_gain", "still_after", "jitter")
+REDUCERS = ("free_fall", "energy_gain", "still_after", "jitter", "unsupported_at_rest")
 AIRBORNE = 5  # frames in a row a body is airborne, at least, for its acceleration to be read
 EDGE = 1  # frames left out at each end of an airborne run (where contact starts or ends)
 RECOVER = 3  # frames within which a move that comes back is excused (still_after)
 RISE_FLOOR = 0.01  # a rise of energy under this share of the most the body had is the engine's noise (energy_gain)
 STILL_NOISE = 0.002  # m: a move this small is no move (still_after's return)
 SHAKE = 4  # second differences in a row, each reversing the one before, that are shaking (jitter)
+REST_SPEED = 0.02  # m/s: a body slower than this is at rest (unsupported_at_rest)
+REACH = 0.01  # m: a point of a body's underside this near another collider below it is held up by it (the plugins')
+EDGE_OUT = 0.01  # m: a centre of mass this far outside the hull of its support points is still held (a narrow edge)
+SINK = 0.02  # m: the default depth a body may sit in another collider (an engine's resting slop is up to 2 cm)
+ALLOW = ("held", "pinned")  # what an unsupported_at_rest measure may allow
 
 
 def frames(rows, up, scale):
     """[{t, pos, vel, contacts, input}] of one body's raw frames `rows` ([t, x, y, z, vx, vy, vz, contacts, input], in
     the engine's own axes and units), in metres with the up axis last: `up` is the index (0, 1, 2) of the engine's up
-    axis, `scale` the metres in one of its units (Unreal 0.01, Godot and Unity 1). Any malformed row makes the whole body unreadable."""
+    axis, `scale` the metres in one of its units (Unreal 0.01, Godot and Unity 1). Any malformed row makes the whole body unreadable.
+    A row of a support query (1.54.0) carries [..., wx, wy, wz, mass, held, pinned, support, sink] after them: its
+    frame gets "rest": {held, pinned, support (m outside the hull of its support points; None: nothing under it),
+    sink (m)}, or None when the plugin could not read them that tick."""
     out = []
     for row in rows:
         if not isinstance(row, list) or len(row) < 9 or not all(
@@ -46,10 +62,76 @@ def frames(rows, up, scale):
         pos = [row[1 + i] * scale for i in order]
         vel = [row[4 + i] * scale for i in order]
         out.append({"t": float(row[0]), "pos": pos, "vel": vel, "contacts": int(row[7]), "input": bool(row[8])})
+        if len(row) >= 17:
+            out[-1]["rest"] = _rest(row[13:17], scale)
     out.sort(key=lambda f: f["t"])
     if any(a["t"] >= b["t"] for a, b in zip(out, out[1:])):
         return []
     return out
+
+
+def _rest(fields, scale):
+    """A support row's [held, pinned, support, sink] as {held, pinned, support, sink} in metres; None when any is not a
+    number (the tick it was not read), support None for -1 (nothing under the body)."""
+    if not all(isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) for v in fields):
+        return None
+    held, pinned, support, sink = fields
+    return {"held": bool(held), "pinned": bool(pinned), "support": None if support < 0 else support * scale,
+            "sink": max(0.0, sink * scale)}
+
+
+def unsupported(row, allow=(), depth=SINK):
+    """Why a frame's body is not held up as it rests ("held", "pinned", "nothing under it", "outside its support",
+    "sunk", "unread"), or None when it is."""
+    rest = row.get("rest")
+    if rest is None:
+        return "unread"
+    if rest["held"] and "held" not in allow:
+        return "held"
+    if rest["pinned"] and "pinned" not in allow:
+        return "pinned"
+    if rest["support"] is None:
+        return "nothing under it"
+    if rest["support"] > EDGE_OUT:
+        return "outside its support"
+    if rest["sink"] > depth:
+        return "sunk"
+    return None
+
+
+def _speed(track, i):
+    """A frame's speed (m/s): the smaller of the velocity the engine reports and how far it moved since the frame
+    before (a frozen body may keep reporting the velocity it had)."""
+    told = math.hypot(*track[i]["vel"])
+    if i == 0:
+        return told
+    a, b = track[i - 1], track[i]
+    return min(told, math.dist(a["pos"], b["pos"]) / (b["t"] - a["t"]))
+
+
+def unsupported_at_rest(track, allow=(), depth=SINK):
+    """The seconds a body spends at rest and unsupported (unsupported), runs of RECOVER frames or fewer excused; a
+    frame at rest is one in a run of more than RECOVER frames slower than REST_SPEED (_speed) with no input. A tick the plugin
+    could not read is unsupported: a body the probe cannot see held up is not held up."""
+    still = [not r["input"] and _speed(track, i) < REST_SPEED for i, r in enumerate(track)]
+    rest = [False] * len(track)
+    i = 0
+    while i < len(track):
+        j = i
+        while j < len(track) and still[j]:
+            j += 1
+        if j - i > RECOVER:
+            rest[i:j] = [True] * (j - i)
+        i = max(j, i + 1)
+    total, i = 0.0, 0
+    while i < len(track):
+        j = i
+        while j < len(track) and rest[j] and unsupported(track[j], allow, depth):
+            j += 1
+        if j - i > RECOVER:
+            total += track[min(j, len(track) - 1)]["t"] - track[i]["t"]  # to the next frame, or the last
+        i = max(j, i + 1)
+    return total
 
 
 def _airborne_runs(track):
@@ -149,10 +231,13 @@ def jitter(track, noise):
     return float(frames_shaking)
 
 
-def reduce(reducer, track, g, settle=1.0, noise=0.002):
-    """One body's track as its reducer's number (REDUCERS); None for a track with fewer than 3 frames."""
+def reduce(reducer, track, g, settle=1.0, noise=0.002, allow=(), depth=SINK):
+    """One body's track as its reducer's number (REDUCERS); None for a track with fewer than 3 frames, or, for
+    unsupported_at_rest, one whose frames carry no support fields (a query that did not read them)."""
     if len(track) < 3:
         return None
+    if reducer == "unsupported_at_rest":
+        return unsupported_at_rest(track, allow, depth) if all("rest" in r for r in track) else None
     if reducer == "free_fall":
         return free_fall(track, g)
     if reducer == "energy_gain":

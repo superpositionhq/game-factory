@@ -1559,6 +1559,9 @@ def relation_errors(n, measure):
     if isinstance(window, list) and len(window) == 2 and all(isinstance(v, (int, float)) for v in window) \
             and not 0 <= window[0] < window[1] <= PLAY_SECONDS:
         errs.append(f'check {n}: a window is [t0, t1] with 0 <= t0 < t1 <= {PLAY_SECONDS}')
+    if measure.get('probe') == 'track' and measure.get('reduce') != 'unsupported_at_rest' \
+            and (measure.get('allow') is not None or measure.get('depth') is not None):
+        errs.append(f'check {n}: allow and depth go only with reduce unsupported_at_rest')
     if measure.get('probe') != 'agree':
         return errs
     for side in ('a', 'b'):

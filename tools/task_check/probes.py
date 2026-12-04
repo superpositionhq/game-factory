@@ -94,7 +94,9 @@ def needs(measure):
     if probe == "heard":  # (Lab game grader 1.26.0) one a play: the mix's 50 ms blocks hold every field
         return [{"kind": "heard"}]
     if probe == "track":
-        return [{"kind": "track", "select": measure["select"]}]
+        # (Lab game grader 1.54.0) unsupported_at_rest's query reads its bodies' support too: its own query
+        return [{"kind": "track", "select": measure["select"],
+                 **({"support": True} if measure["reduce"] == "unsupported_at_rest" else {})}]
     if probe == "agree":
         return needs(measure["a"]) + needs(measure["b"])
     if probe == "contact":  # (Lab game grader 1.53.0) its a bodies read against b every tick
@@ -1591,8 +1593,11 @@ def track_value(measure, probe, up=UP, scale=METRES):
         if window is not None:
             frames = [f for f in frames if window[0] <= f["t"] <= window[1]]
         value = tracks.reduce(reducer, frames, gravity, settle=measure.get("settle", 1.0),
-                              noise=measure.get("noise", 0.002) * scale)
+                              noise=measure.get("noise", 0.002) * scale, allow=measure.get("allow") or (),
+                              depth=tracks.SINK if measure.get("depth") is None else measure["depth"] * scale)
         if value is None:
+            if reducer == "unsupported_at_rest":
+                return None, "a followed object has fewer than 3 valid frames in the window, or no support read"
             return None, "a followed object has fewer than 3 valid frames in the window"
         values.append(value * {"still_after": 1 / scale, "energy_gain": 1 / (scale * scale)}.get(reducer, 1.0))
     if not values:
