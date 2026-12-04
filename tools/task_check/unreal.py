@@ -20,6 +20,7 @@ The engine is the one the machine config gives for the project's EngineAssociati
 import getpass
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,23 @@ SAVE_GAMES = "Saved/SaveGames"
 UNREADABLE = "TaskProbe: an unreadable save\n"
 SAVES_FILES, SAVES_BYTES = 200, 64 * 1024 * 1024  # a save state carried from the start, at most
 FATAL = r"Fatal error|Assertion failed|Unhandled Exception"
+# the engine's own start failing before any game code runs, the machine's and never the game's: its derived-data cache
+# with no store it may write (or read), or no cache graph (DerivedDataBackends.cpp, a Fatal "Unable to use default cache
+# graph 'InstalledDerivedDataBackendGraph' because there are no writable nodes available."), which FATAL would read as
+# the game's crash
+ENGINE_FAULT = r"Unable to (?:use|create) default cache graph '[^']*' because [^\r\n]*"
+
+
+class EngineFault(Exception):
+    """A play whose engine failed to start on this machine (ENGINE_FAULT): no check of the task is answered by it, so
+    the task's check ends ERROR (check again), never a crash the game is failed for. Not a RuntimeError, so no single
+    check's own `except` reads it as that check's failure."""
+
+
+def engine_fault(log):
+    """The line saying the engine failed to start on this machine (ENGINE_FAULT), or None."""
+    found = re.search(ENGINE_FAULT, log or "")
+    return found.group(0).strip()[:300] if found else None
 
 
 @dataclass
@@ -476,6 +494,9 @@ class Project:
                 probe = None
         log = log_path.read_bytes().decode("utf-8", errors="replace") if log_path.is_file() else ""
         shutil.rmtree(out, ignore_errors=True)
+        fault = engine_fault(log) if probe is None else None
+        if fault:
+            raise EngineFault(f"the engine failed to start on this machine, before the game ran: {fault}")
         return Played(found.exit_code, found.timed_out, found.output, found.seconds,
                       probes.excused(probes.well_formed(probe), inputs), log, files, found.waited, saved, staged, kept,
                       game_files)
