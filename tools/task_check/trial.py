@@ -349,6 +349,8 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
             if not keep:
                 seeds.remove(scratch / label)
         return finish("DONE")
+    except unreal.EngineFault as exc:  # the machine's, never the game's: run it again
+        return finish("ERROR", [f"{exc}; nothing of the task was judged, run it again"])
     except (OSError, RuntimeError, ValueError) as exc:
         return finish("ERROR", [f"the try couldn't run: {type(exc).__name__}: {str(exc)[:400]}"])
     finally:

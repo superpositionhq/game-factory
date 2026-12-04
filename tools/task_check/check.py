@@ -1042,6 +1042,8 @@ def check_task(repo, task, raw, scratch, out_dir, keep=False, direct=False, time
         result.update(probes=probe_values(task, ref_grade, start_grade), start_checks=start_grade["checks"],
                       reference_checks=ref_grade["checks"] if ref_grade else [])
         return finish("VALID" if valid else "INVALID", why, notes)
+    except unreal.EngineFault as exc:  # the machine's, never the game's: run it again
+        return finish("ERROR", [f"{exc}; nothing of the task was judged, run it again"])
     except (OSError, RuntimeError, ValueError) as exc:
         return finish("ERROR", [f"the checker couldn't check it: {type(exc).__name__}: {str(exc)[:400]}"])
     finally:
