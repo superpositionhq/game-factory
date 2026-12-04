@@ -533,6 +533,8 @@ class Side:
         return value, why
 
 
+
+AS_SOLUTION = False  # task-check.py --as-solution: the reference graded as a solution's grade (GRADE_SHARE)
 class Grade:
     """The checks of one side as a solution's grade would run them. `mode` "reference": every check but judges, trace
     probes and packaging, of the reference or of `side` (an agent's game, task-try.py); "start": its probes and a
@@ -541,6 +543,9 @@ class Grade:
     def __init__(self, task, mode, start, reference, thresholds, side=None):
         self.task, self.mode, self.start, self.reference = task, mode, start, reference
         self.side = side or (reference if mode == "reference" else start)  # `side`: an agent's game graded as a solution
+        # a solution's grade (an agent's game, or the reference with --as-solution) passes a rounds check at the Lab's
+        # GRADE_SHARE; a task's reference is held to SHARE, as the Lab's check of a task holds it
+        self.solution = side is not None or AS_SOLUTION
         self.thresholds = thresholds
         self.measured = {}
         self.task_errors = {}  # check -> why no version of the game can pass it (task_error)
@@ -574,7 +579,7 @@ class Grade:
         self.measured[check["name"]] = {"value": task_rounds.median(r["value"] for r in rows), "threshold": limit,
                                         "start": start, "fix": fix, "rounds": rows}
         share = passed / len(rows)
-        ok = share > 1 - task_rounds.SHARE + 1e-9 if self.mode == "start" else share >= task_rounds.SHARE - 1e-9
+        ok = share > 1 - task_rounds.SHARE + 1e-9 if self.mode == "start" else share >= (task_rounds.GRADE_SHARE if self.solution else task_rounds.SHARE) - 1e-9
         detail = verdict.describe(check, self.measured[check["name"]]["value"], limit, start, fix)
         failed = next((r for r in rows if not r["passed"]), None)
         return ok, detail.replace(" | measured ", f" | {task_rounds.said(passed, len(rows))}, median ", 1) + (

@@ -11,7 +11,8 @@ Where the rounds come from:
   one of 8);
 - the Lab's VM check draws 20 seeds of its own the writer never sees, and holds the reference and the start to the same
   shares there; a solution's grade draws `count` seeds of its own, never the writer's, different for every run, and a
-  probe passes there when most of its rounds pass.
+  probe passes there when GRADE_SHARE of its rounds pass (80 %). This checker grades a solution (a task try's run,
+  task-check.py --as-solution) by that same rule, and holds a task's reference to SHARE.
 So a game that handles only the writer's rounds (their spots hard-coded) passes here and fails in the Lab.
 
 A round whose play missed an input (its staged object never appeared) or wrote no probe file is drawn again with a
@@ -35,6 +36,7 @@ WRITER_SEEDS = tuple(range(8))
 SEEDS = WRITER_SEEDS  # the seeds this run plays: the writer's, or a fresh pool (task-check.py --seeds)
 MAX_SEEDS = 200  # a --seeds pool at most
 SHARE = 0.95  # the reference passes this share of the rounds, the start fails this share (here: all 8)
+GRADE_SHARE = 0.8  # a solution's grade: a check passes when this share of its rounds pass (the Lab's grade)
 REDRAWS = 2
 DIGITS = 4  # a drawn number's decimals: the same value in every engine's JSON (Unreal's are in cm)
 
