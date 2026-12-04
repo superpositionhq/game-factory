@@ -1,11 +1,9 @@
-# Scene composition tasks: pilot only
-
-**Pilot only — Researcher tasks.** These seven measures are not available for ordinary task writing yet. The content review does not understand them until WP8 adds calibrated support. Use this material only for Researcher pilot tasks; do not submit or distribute it as a default writing skill. WP8 will remove this restriction and restore the how-to to the default skills after review support is ready.
+# Scene composition tasks: how to grade a layout
 
 A scene composition task asks for how a place is built: what stands where, what can be seen from where, what the
 camera frames, how things are spaced and lit. Its checks read the built scene, never the HUD, so they are the
-strongest checks a task can carry (../task-strength.md, `lead:scene`). Seven measures grade it, each one number
-(scene-probes.md, has every field; Unreal Engine 5, units cm, Z up):
+strongest checks a task can carry (docs/task-strength.md, `lead:scene`). Seven measures grade it, each one number
+(docs/task-probes.md, section 2.25, has every field; Unreal Engine 5, units cm, Z up):
 
 | measure | asks | reads |
 |---|---|---|
@@ -101,37 +99,3 @@ at another even spacing, the tower moved within the gate's view: every check rea
 position.", "levers": ["the tower hidden from inside the tavern", "the walk checks every moment"], "shortcuts":
 ["presence only: a tower moved out of the shot fails tower_framed_from_gate", "sign not effect: a wall between gate
 and tower fails tower_seen_from_gate", "less passes: stalls pushed into each other fail props_never_sunk"]}`.
-
-
-## Pilot writing skill notes
-
-### Scene composition checks
-
-For a new scene task, use at least two scene composition checks. Keep any look judge at or below a fifth of the outcome weight; the scene measures carry the rest.
-
-A task about how a place is built (`lead:scene`: layout, placement, framing, sight lines, spacing, light) is graded
-by the scene composition measures, never by the HUD: `frame` (in the shot, how big, how centred, how hidden),
-`sight` (one place can see another), `clearance` (how far apart two sets stand; below 0 sunk in), `overlap` (nothing
-sunk into anything), `spacing` (even, symmetric, how many in a region), `coverage` (how much of an area is lit),
-`silhouette` (the outline drawn alone from the camera). [this guide](scene-composition.md)
-is the how-to with a worked task; [scene-probes.md](scene-probes.md) has every field. The short version:
-
-- say the composition in the instruction ("the stalls back off the road so carts pass"), never a number;
-- select by a actor tag or class the start already has, never a name only the reference gives a piece;
-- put the camera or the eye at the spot with the play's inputs (`teleport_to` an actor the start has, with `face`),
-  and read `frame` or `sight` over a window after it;
-- what a player sees reads drawn bounds (`frame`, `sight`'s target, `silhouette`), what a body bumps into reads
-  collision (`clearance`, `overlap`): pick the one the ask is about;
-- lines at visible scale, from the start's and the reference's readings ("a metre clear" passes at 75 cm; "evenly
-  spaced" is `nn_spread` at 0.15 or less); two-sided ("seen from the gate", "hidden from inside the tavern") and
-  whole-play (`min` or `max` over a play sampled every 0.1 s);
-- name a second correct layout (other positions, the same composition) and hold every check to it.
-
-
-## Pilot composition reference
-
-| Task | Goal | Checks | Limits |
-|---|---|---|---|
-| structure and placement (`scene`) | buildings, props and dressing that stand where they belong | `clearance` between what must stay apart (stalls and the road), `overlap` `pairs` 0 (nothing sunk into anything), `spacing` (even rows, symmetry), `actors` `count` in bands, `pieces`, `drawn` near points ([this guide](scene-composition.md)) | a count of parts is a proxy for "detailed": judge the look, read the placement |
-| camera framing (`scene`) | the player and the action stay framed in tight and open places; a landmark framed from where it is asked | `frame` `on_screen`, `offset`, `third`, `occluded` of what must be framed; `sight` `clear` from where it must be seen (two-sided: hidden where it must be hidden); `silhouette` `inside`; `camera` `occluded` and `pawn_on_screen` over several routes | a different correct camera sits at another distance: bands from the start, not the reference's number |
-| lighting and look (`scene`) | light where the brief asks and dark where it should stay dark | `coverage` `share` over the area asked (two-sided: a corner that stays dark), `light` brightness at points, `grading`, two-sided by place; the one `looks_as_asked` judge, 20% of the weight at most | exposure differs between builds: calibrated lines; never a pixel literal |

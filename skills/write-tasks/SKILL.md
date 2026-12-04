@@ -788,11 +788,48 @@ What each failure means and what to do (never by asking less of the solution, se
 The full list of reasons and their fixes is in [docs/task-check.md](../../docs/task-check.md), "Common reasons and
 fixes".
 
-### Scene measure pilot restriction
+### Scene composition checks
 
-Do not use the new `frame`, `sight`, `clearance`, `overlap`, `spacing`, `coverage` or `silhouette` measures
-for ordinary tasks. They are reserved for Researcher pilot tasks until WP8 adds calibrated content-review
-support. Continue using the existing measures for scene tasks.
+For a new scene task, use at least two scene composition checks. Keep any look judge at or below a fifth of the outcome weight; the scene measures carry the rest.
+
+A task about how a place is built (`lead:scene`: layout, placement, framing, sight lines, spacing, light) is graded
+by the scene composition measures, never by the HUD: `frame` (in the shot, how big, how centred, how hidden),
+`sight` (one place can see another), `clearance` (how far apart two sets stand; below 0 sunk in), `overlap` (nothing
+sunk into anything), `spacing` (even, symmetric, how many in a region), `coverage` (how much of an area is lit),
+`silhouette` (the outline drawn alone from the camera). [docs/scene-composition.md](../../docs/scene-composition.md)
+is the how-to with a worked task; docs/task-probes.md section 2.25 has every field. The short version:
+
+- say the composition in the instruction ("the stalls back off the road so carts pass"), never a number;
+- select by a actor tag or class the start already has, never a name only the reference gives a piece;
+- put the camera or the eye at the spot with the play's inputs (`teleport_to` an actor the start has, with `face`),
+  and read `frame` or `sight` over a window after it;
+- what a player sees reads drawn bounds (`frame`, `sight`'s target, `silhouette`), what a body bumps into reads
+  collision (`clearance`, `overlap`): pick the one the ask is about;
+- lines at visible scale, from the start's and the reference's readings ("a metre clear" passes at 75 cm; "evenly
+  spaced" is `nn_spread` at 0.15 or less); two-sided ("seen from the gate", "hidden from inside the tavern") and
+  whole-play (`min` or `max` over a play sampled every 0.1 s);
+- name a second correct layout (other positions, the same composition) and hold every check to it.
+
+### What the content review reads in the newer checks
+
+Every submitted task's checks are read against its instruction, the newer checks included (`track`, `agree`,
+`contact`, the scene composition measures, `rounds`, sessions, `source_absent`), and a check that a correct solution
+could fail sends the task back to you. Three faults belong to these checks:
+
+- **A `vary` range wider than the instruction's words.** Each drawn value is a case the solution is graded on, so
+  every one must be a case the text covers: for "a crate dropped anywhere on the deck", every drawn point lands on the
+  deck; for "either of the two cannons", the choices are those two; for "any speed up to 10 metres a second", no
+  higher. A range inside what the text covers is fair however wide.
+- **A collision reading for an ask about the look.** `clearance`, `overlap`, `contact` and the sink of
+  `unsupported_at_rest` read collision shapes, and a correct build's colliders can differ from what it draws (a
+  decoration with no collider, an awning's large box). Use them when the ask is about bodies touching, blocking,
+  resting on or passing through each other ("carts can pass the stalls", "the crates never sink into the bed"); for
+  how a place looks ("the stalls look set back from the road"), read what is drawn (`frame`, `sight`, `silhouette`,
+  `drawn`) or judge the look.
+- **A first session that never saves.** A play that `continues` another reads what the first session left: give that
+  session the action the instruction says saves (reaching the checkpoint, the menu's save), and the time to do it.
+
+The pass lines, tolerances and seeds stay hidden: the instruction states the behaviour, never the numbers.
 
 ### Every ask has a check
 
