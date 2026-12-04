@@ -30,6 +30,17 @@ def _blocks(name):
 
 
 class SceneExample(unittest.TestCase):
+    def test_the_complete_example_spec_is_valid(self):
+        with open(os.path.join(REPO, 'docs/examples/scene-market.json'), encoding='utf-8') as f:
+            task = json.load(f)
+        self.assertEqual(list(vg.check_schema(task, vg.SCHEMAS['game-task'])), [])
+        self.assertEqual(vg.task_semantic_errors(task), [])
+        self.assertEqual(vg.noop_errors(task), [])
+        self.assertEqual(task_rubric.errors(task), [])
+        self.assertEqual(ts.errors(task), [])
+        kinds = {c['measure']['probe'] for m in task['milestones'] for c in m['checks'] if c['kind'] == 'probe'}
+        self.assertLessEqual({'frame', 'sight', 'clearance', 'overlap', 'spacing', 'coverage', 'silhouette'}, kinds)
+
     def test_the_worked_task_keeps_every_rule(self):
         t = dict(json.loads(_blocks('scene-composition.md')[-1]), name='market-feat-square-layout', seed=dict(SEED))
         self.assertEqual(ts.lead(t), 'scene')

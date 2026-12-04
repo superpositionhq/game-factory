@@ -15,6 +15,12 @@ strongest checks a task can carry (docs/task-strength.md, `lead:scene`). Seven m
 | `coverage` | how much of an area is lit | the light at a grid of points |
 | `silhouette` | the outline of what is drawn, alone, from the camera | a render of the select alone |
 
+Collision readings use boxes, spheres and capsules; mesh and other complex colliders are bounded by boxes.
+Do not use a collision line to judge a hollow mesh's opening or a concave surface: its bounding box can fill that
+space. Check the collision representation and both correct layouts before choosing the line. Overlap reads at most
+200 object pairs (20 selected objects); a larger selection or no readable collision gives no measurement. Split a
+large scene into meaningful sets. Silhouette containment uses a frame twice as wide and high, not an unbounded view.
+
 ## How to write one
 
 1. **Say the composition in the instruction, never the numbers.** "Move the stalls back off the road so carts can
@@ -45,6 +51,8 @@ pairs`), lamps bunched at one end (`spacing nn_spread`), a square left dark (`co
 the frame (`silhouette inside`).
 
 ## Worked example
+
+A complete example spec is [scene-market.json](examples/scene-market.json). Replace the illustrative game and commit IDs with the game's own history and calibrate its hidden lines on that game.
 
 The market square of a town: the brief asks the square relaid so the watchtower greets whoever comes through the
 gate, carts can pass the stalls, the lamps line the road evenly and light the square, and nothing is buried in

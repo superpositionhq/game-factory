@@ -30,6 +30,14 @@ def played(measure, *values):
 
 
 class Geometry(unittest.TestCase):
+    def test_capsules_and_unreadable_overlap(self):
+        capsule = shape([0, 0, 0], [0, 0, 4], 0.5)
+        self.assertAlmostEqual(scene.signed_distance(capsule, capsule), -1)
+        self.assertAlmostEqual(scene.signed_distance(capsule, shape([0, 0, 0], [4, 0, 0], 0.25)), -0.75)
+        self.assertIsNone(scene.overlaps({"objects": []}, 0.02))
+        self.assertIsNone(scene.overlaps(shapes(*[([i * 3, 0, 0], [1, 1, 1]) for i in range(21)]), 0.02))
+        self.assertEqual(scene.overlaps(shapes(*[([i * 3, 0, 0], [1, 1, 1]) for i in range(20)]), 0.02), (0, 0))
+
     def test_distance_face_to_face_corner_to_corner_turned_and_round(self):
         self.assertAlmostEqual(scene.signed_distance(shape([0, 0, 0], [1, 1, 1]), shape([3, 0, 0], [1, 1, 1])), 1.0)
         self.assertAlmostEqual(scene.signed_distance(shape([0, 0, 0], [1, 1, 1]), shape([3, 3, 3], [1, 1, 1])),

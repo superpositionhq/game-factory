@@ -1,4 +1,4 @@
-"""Scene composition (the Lab's game grader 1.52.0, its game_grader/scene.py, copied by hand): how objects
+"""Scene composition (game grader 1.52.0, docs/planning/2026-12-03_scene-composition-measures/spec.md): how objects
 sit together and how a view frames them, each read as one number from what a probe plugin hands back. The same code
 for every engine: a plugin gives points, directions and lengths in its engine's own units and axes (Unreal cm, Z up;
 Godot and Unity metres, Y up), and nothing here names an axis but a measure's own (a mirror's plane, a region's box).
@@ -34,6 +34,7 @@ COVERAGE_FIELDS = ("share", "min", "mean")
 SILHOUETTE_FIELDS = ("drawn", "area", "inside", "aspect")
 OVERLAP_FIELDS = ("pairs", "deepest")
 EPS = 1e-9
+PAIR_CAP = 200
 
 
 def _num(v):
@@ -277,6 +278,19 @@ def signed_distance(a, b):
     pa, pb = corners(a), corners(b)
     diff = [_sub(p, q) for p in pa for q in pb]
     gap = _norm(min_norm(diff))
+    # Cores of rank at most two have no volume. When they intersect, there is a direction normal to their
+    # affine hull along which only the swept radii overlap (parallel/crossing capsules, or a sphere on a capsule).
+    directions = _axes(a) + _axes(b)
+    basis = []
+    for direction in directions:
+        v = direction[:]
+        for u in basis:
+            v = _sub(v, _scale(u, _dot(v, u)))
+        length = _norm(v)
+        if length > EPS * max(1.0, _norm(direction)):
+            basis.append(_scale(v, 1 / length))
+    if len(basis) < 3:
+        return gap - a[2] - b[2]
     if gap > 1e-7 * (1.0 + max(_norm(p) for p in diff)):
         return gap - a[2] - b[2]
     axes = [_scale(v, 1 / _norm(v)) for v in _axes(a) + _axes(b)]
@@ -350,6 +364,8 @@ def overlaps(value, depth):
     if objs is None:
         return None
     objs = [o for o in objs if o[1]]
+    if not objs or len(objs) * (len(objs) - 1) // 2 > PAIR_CAP:
+        return None
     pairs, deepest = 0, 0.0
     for i in range(len(objs)):
         for j in range(i + 1, len(objs)):
