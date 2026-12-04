@@ -1588,6 +1588,10 @@ bool UTaskProbe::Tick(float DeltaTime)
 		const bool bInput = bSentInput || HeldKeys.Num() > 0 || Moving.Num() > 0 || Touching.Num() > 0 || HoldHandle.IsValid();
 		Queries->Track(World, PC, Elapsed, bInput);
 	}
+	if (Queries && Queries->Contacts())
+	{
+		Queries->Contact(World, PC, Elapsed);  // (game grader 1.53.0) a contact's actors read against its b this tick
+	}
 	bSentInput = false;
 
 	if (Elapsed >= NextTrack)

@@ -263,6 +263,7 @@
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
               "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
@@ -364,6 +365,9 @@
             },
             {
               "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "A"
@@ -377,6 +381,7 @@
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
               "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
@@ -478,6 +483,9 @@
             },
             {
               "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "B"
@@ -1774,6 +1782,94 @@
       "title": "ComponentsMeasure",
       "type": "object"
     },
+    "ContactMeasure": {
+      "additionalProperties": false,
+      "description": "(game grader 1.53.0; docs/planning/2026-12-03_verifier-strength/decisions.md, WP5) What the actors `a` selects do\nwhere they meet `b` (the actors another select matches, or {\"static\": true}: every static collision), read every tick\nof the play (30 a second) for each `a` actor (the first CONTACT_BODIES its select matches at that tick; a projectile\nthe game spawns later is read from then on) against `b`, then reduced per actor (contacts.py) and over the actors by\n`of` (default max; min for gap_at):\n\n- depth: the deepest penetration (cm) of its shape into a `b` shape held 3 ticks in a row, a tick's of 2 cm or 2 %\n  of the actor's smallest extent or less read as 0 (an engine's resting overlap): cargo sunk into a truck's bed reads how deep, a crate resting on it 0.\n  Its shape is its collision as the game made it, read even with its collision turned off.\n- tunnel: the ticks it passed through a `b` between ticks: touching no `b` shape, its shape swept from the last tick\n  it touched none (the tick before, or before a touch of at most 2 ticks) to this one crosses one (a fast ball\n  through a thin wall; a bounce sweeps back the way it came and crosses nothing).\n- gap_at: its smallest distance (cm) from a `b` shape, less how far it moved since the tick before (a projectile\n  the game removes on the tick it hits is last read a tick before), over the ticks around the moment `since` (an\n  event, the first sample at which its measure meets its expect) first held: from 0.25 s before the sample before it\n  to it. A hit that counts only on contact reads 0; damage dealt from 3 m away reads about 300 less a tick's\n  travel. Needs `since`, and `b` a select.\n\n`window` [t0, t1] keeps the ticks inside it (depth, tunnel).",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/Select"
+        },
+        "b": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Select"
+            },
+            {
+              "$ref": "#/$defs/Statics"
+            }
+          ],
+          "title": "B"
+        },
+        "field": {
+          "enum": [
+            "depth",
+            "tunnel",
+            "gap_at"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "of": {
+          "anyOf": [
+            {
+              "enum": [
+                "max",
+                "min",
+                "mean",
+                "sum"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of"
+        },
+        "probe": {
+          "const": "contact",
+          "title": "Probe",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Event"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "window": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window"
+        }
+      },
+      "required": [
+        "probe",
+        "a",
+        "b",
+        "field"
+      ],
+      "title": "ContactMeasure",
+      "type": "object"
+    },
     "Criterion": {
       "additionalProperties": false,
       "description": "One rubric item: the buyer's fields (Rubric \u5b57\u6bb5) and `checks`, the Lab's.",
@@ -2242,6 +2338,7 @@
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
               "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
@@ -2343,6 +2440,9 @@
             },
             {
               "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "Measure"
@@ -4712,6 +4812,7 @@
               "audio": "#/$defs/AudioMeasure",
               "camera": "#/$defs/CameraMeasure",
               "components": "#/$defs/ComponentsMeasure",
+              "contact": "#/$defs/ContactMeasure",
               "drawn": "#/$defs/DrawnMeasure",
               "ended": "#/$defs/EndedMeasure",
               "files": "#/$defs/FilesMeasure",
@@ -4817,6 +4918,9 @@
             },
             {
               "$ref": "#/$defs/AgreeMeasure"
+            },
+            {
+              "$ref": "#/$defs/ContactMeasure"
             }
           ],
           "title": "Measure"
@@ -5824,6 +5928,22 @@
         "start_times"
       ],
       "title": "StartTimes",
+      "type": "object"
+    },
+    "Statics": {
+      "additionalProperties": false,
+      "description": "A contact measure's `b` as every static collision: each collision that is not a body the physics moves (not\nsimulating physics) and not a pawn's.",
+      "properties": {
+        "static": {
+          "const": true,
+          "title": "Static",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "static"
+      ],
+      "title": "Statics",
       "type": "object"
     },
     "Tap": {

@@ -28,6 +28,7 @@
 #include "CanvasTypes.h"
 #include "CollisionQueryParams.h"
 #include "Engine/OverlapResult.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "WorldCollision.h"
 #include "Components/ActorComponent.h"
 #include "Components/Button.h"
@@ -6884,7 +6885,7 @@ void FTaskProbeQueries::Load(const FString& Path)
 	}
 	static const TSet<FString> Kinds = {TEXT("actors"), TEXT("widgets"), TEXT("light"), TEXT("grading"), TEXT("spawns"), TEXT("camera"), TEXT("components"),
 		TEXT("pieces"), TEXT("screen"), TEXT("audio"), TEXT("ground"), TEXT("ui"), TEXT("drawn"), TEXT("world"), TEXT("render"),
-		TEXT("pad"), TEXT("nav"), TEXT("heard")};
+		TEXT("pad"), TEXT("nav"), TEXT("heard"), TEXT("track"), TEXT("contact")};
 	TSet<FString> Ids;
 	for (const TSharedPtr<FJsonValue>& Item : *List)
 	{
@@ -6931,6 +6932,7 @@ void FTaskProbeQueries::Load(const FString& Path)
 		bHasRender = bHasRender || Q.Kind == TEXT("render");
 		bHasPad = bHasPad || Q.Kind == TEXT("pad");
 		bHasTrack = bHasTrack || Q.Kind == TEXT("track");
+		bHasContact = bHasContact || Q.Kind == TEXT("contact");
 		if (Q.Kind == TEXT("spawns"))
 		{
 			Q.Def->TryGetStringField(TEXT("class"), Q.SpawnClass);
@@ -7192,6 +7194,10 @@ void FTaskProbeQueries::Sample(UWorld* World, APlayerController* PC, double T)
 		else if (Q.Kind == TEXT("track"))
 		{
 			SampleTrack(Q, World, *S);
+		}
+		else if (Q.Kind == TEXT("contact"))
+		{
+			SampleContact(Q, *S);
 		}
 		else if (Q.Kind == TEXT("heard"))
 		{
@@ -9187,6 +9193,306 @@ void FTaskProbeQueries::SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out)
 	{
 		Out.SetNumberField(TEXT("gravity"), -World->GetGravityZ());
 	}
+}
+
+namespace TaskProbe
+{
+static constexpr int32 MaxContactBodies = 16;  // checks.CONTACT_BODIES
+static constexpr int32 MaxContactTargets = 16;  // the b actors of a select read at once, at most
+static constexpr float ContactMargin = 1.0f;  // cm: what is this near an actor's shapes touches it
+static constexpr int32 ContactTouched = 2;  // ticks an actor may touch b on its way through and still pass through it
+
+/** An actor's shapes in the world: each of its primitive components' simple collision (boxes, spheres, capsules; a
+ *  convex hull by its box), read whether its collision is on or off; a component with none by its drawn bounds. */
+static TArray<FContactShape> ContactShapesOf(const AActor* A)
+{
+	TArray<FContactShape> Out;
+	TArray<UPrimitiveComponent*> Parts;
+	A->GetComponents<UPrimitiveComponent>(Parts);
+	if (UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(A->GetRootComponent()))
+	{
+		Parts.Remove(Root);
+		Parts.Insert(Root, 0);
+	}
+	for (UPrimitiveComponent* P : Parts)
+	{
+		if (Out.Num() >= 8)
+		{
+			break;
+		}
+		if (!P || !P->IsRegistered())
+		{
+			continue;
+		}
+		const FTransform World = P->GetComponentTransform();
+		const FVector Scale = World.GetScale3D().GetAbs();
+		const UBodySetup* Setup = P->GetBodySetup();
+		const int32 Before = Out.Num();
+		if (Setup)
+		{
+			for (const FKBoxElem& E : Setup->AggGeom.BoxElems)
+			{
+				const FTransform Local(E.Rotation, E.Center);
+				const FTransform At = Local * World;
+				Out.Add({FCollisionShape::MakeBox(FVector(E.X, E.Y, E.Z) * 0.5 * Scale), FTransform(At.GetRotation(), At.GetLocation())});
+			}
+			for (const FKSphereElem& E : Setup->AggGeom.SphereElems)
+			{
+				const FVector At = World.TransformPosition(E.Center);
+				Out.Add({FCollisionShape::MakeSphere(E.Radius * Scale.GetMax()), FTransform(World.GetRotation(), At)});
+			}
+			for (const FKSphylElem& E : Setup->AggGeom.SphylElems)
+			{
+				const FTransform At = FTransform(E.Rotation, E.Center) * World;
+				const float Radius = E.Radius * FMath::Max(Scale.X, Scale.Y);
+				Out.Add({FCollisionShape::MakeCapsule(Radius, E.Length * 0.5f * Scale.Z + Radius), FTransform(At.GetRotation(), At.GetLocation())});
+			}
+			for (const FKConvexElem& E : Setup->AggGeom.ConvexElems)
+			{
+				const FTransform Local = E.GetTransform();
+				const FVector Centre = World.TransformPosition(Local.TransformPosition(E.ElemBox.GetCenter()));
+				Out.Add({FCollisionShape::MakeBox(E.ElemBox.GetExtent() * Scale), FTransform((Local * World).GetRotation(), Centre)});
+			}
+		}
+		if (Out.Num() == Before && P->IsVisible())
+		{
+			const FBoxSphereBounds B = P->Bounds;
+			Out.Add({FCollisionShape::MakeBox(B.BoxExtent), FTransform(FQuat::Identity, B.Origin)});
+		}
+	}
+	return Out;
+}
+
+/** A shape grown by `By` cm on every side. */
+static FCollisionShape Grown(const FCollisionShape& S, float By)
+{
+	if (S.IsSphere())
+	{
+		return FCollisionShape::MakeSphere(S.GetSphereRadius() + By);
+	}
+	if (S.IsCapsule())
+	{
+		return FCollisionShape::MakeCapsule(S.GetCapsuleRadius() + By, S.GetCapsuleHalfHeight() + By);
+	}
+	return FCollisionShape::MakeBox(S.GetBox() + FVector(By));
+}
+
+/** The smallest extent (cm) of an actor's shapes, together. */
+static double ContactSize(const TArray<FContactShape>& Shapes)
+{
+	FBox All(ForceInit);
+	for (const FContactShape& S : Shapes)
+	{
+		const FVector Half = S.Shape.IsSphere() ? FVector(S.Shape.GetSphereRadius())
+			: S.Shape.IsCapsule() ? FVector(S.Shape.GetCapsuleRadius(), S.Shape.GetCapsuleRadius(), S.Shape.GetCapsuleHalfHeight())
+			: S.Shape.GetBox();
+		All += FBox(-Half, Half).TransformBy(S.At);
+	}
+	return All.IsValid ? All.GetSize().GetMin() : 0.0;
+}
+}
+
+void FTaskProbeQueries::Contact(UWorld* World, APlayerController* PC, double T)
+{
+	using namespace TaskProbe;
+	if (!World)
+	{
+		return;
+	}
+	for (FQuery& Q : Queries)
+	{
+		if (Q.Kind != TEXT("contact"))
+		{
+			continue;
+		}
+		const TSharedPtr<FJsonObject>* AObj = nullptr;
+		const TSharedPtr<FJsonObject>* BObj = nullptr;
+		Q.Def->TryGetObjectField(TEXT("a"), AObj);
+		Q.Def->TryGetObjectField(TEXT("b"), BObj);
+		bool bStatic = false;
+		if (BObj && BObj->IsValid())
+		{
+			(*BObj)->TryGetBoolField(TEXT("static"), bStatic);
+		}
+		TArray<AActor*> Targets;
+		int32 Total = 0;
+		if (!bStatic)
+		{
+			FindActors(World, PC, ParseSel(BObj ? *BObj : TSharedPtr<FJsonObject>()), 0, MaxContactTargets, Targets, Total);
+		}
+		TArray<AActor*> Found;
+		FindActors(World, PC, ParseSel(AObj ? *AObj : TSharedPtr<FJsonObject>()), 0, MaxContactBodies, Found, Total);
+		// whether a component the world returned is b: a b actor's (static: collision the physics doesn't move, not a pawn's)
+		auto IsB = [&](const UPrimitiveComponent* C, const AActor* Self) -> bool
+		{
+			if (!C || C->GetOwner() == Self || C->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+			{
+				return false;
+			}
+			if (bStatic)
+			{
+				return !C->IsSimulatingPhysics() && !(C->GetOwner() && C->GetOwner()->IsA<APawn>());
+			}
+			return C->GetOwner() && Targets.Contains(C->GetOwner());
+		};
+		for (AActor* A : Found)
+		{
+			if (!A || Targets.Contains(A))
+			{
+				continue;
+			}
+			const TArray<FContactShape> Shapes = ContactShapesOf(A);
+			if (Shapes.Num() == 0)
+			{
+				continue;
+			}
+			FContactBody* Body = Q.ContactBodies.FindByPredicate([A](const FContactBody& B) { return B.Key == FObjectKey(A); });
+			if (!Body)
+			{
+				Body = &Q.ContactBodies.AddDefaulted_GetRef();
+				Body->Key = FObjectKey(A);
+				Body->Name = A->GetName();
+				Body->Size = ContactSize(Shapes);
+			}
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeContact), false, A);
+			const FCollisionObjectQueryParams Objects(FCollisionObjectQueryParams::AllObjects);
+			double Depth = 0.0;
+			bool bTouching = false;
+			for (const FContactShape& S : Shapes)
+			{
+				TArray<FOverlapResult> Hits;
+				World->OverlapMultiByObjectType(Hits, S.At.GetLocation(), S.At.GetRotation(), Objects, Grown(S.Shape, ContactMargin), Params);
+				for (const FOverlapResult& Hit : Hits)
+				{
+					UPrimitiveComponent* C = Hit.GetComponent();
+					if (!IsB(C, A))
+					{
+						continue;
+					}
+					bTouching = true;
+					FMTDResult MTD;
+					if (C->ComputePenetration(MTD, S.Shape, S.At.GetLocation(), S.At.GetRotation()))
+					{
+						Depth = FMath::Max(Depth, (double)MTD.Distance);
+					}
+				}
+			}
+			// gap: each shape moved along the line from its centre to each b actor's, till it touches one of its parts
+			TSharedPtr<FJsonValue> Gap = Null();
+			if (!bStatic)
+			{
+				double Best = -1.0;
+				for (AActor* Target : Targets)
+				{
+					TArray<UPrimitiveComponent*> Parts;
+					Target->GetComponents<UPrimitiveComponent>(Parts);
+					for (const FContactShape& S : Shapes)
+					{
+						const FVector From = S.At.GetLocation();
+						const FVector To = Target->GetActorLocation();
+						const double Line = FVector::Dist(From, To);
+						double D = Line;
+						for (UPrimitiveComponent* C : Parts)
+						{
+							FHitResult Hit;
+							if (IsB(C, A) && Line > 0.0 && C->SweepComponent(Hit, From, To, S.At.GetRotation(), S.Shape))
+							{
+								D = FMath::Min(D, Hit.bStartPenetrating ? 0.0 : Hit.Time * Line);
+							}
+						}
+						Best = Best < 0.0 ? D : FMath::Min(Best, D);
+					}
+				}
+				if (bTouching)
+				{
+					Best = 0.0;
+				}
+				if (Best >= 0.0)
+				{
+					Gap = Num(Best);
+				}
+			}
+			// tunnel: touching no b now, its shapes moved from where they were at the last tick they touched none (the tick
+			// before, or before a touch of at most ContactTouched ticks) to here cross one: it passed through between ticks
+			int32 Tunnel = 0;
+			if (bTouching && ++Body->Run > ContactTouched)
+			{
+				Body->Last.Reset();
+			}
+			if (!bTouching && Body->Last.Num() == Shapes.Num())
+			{
+				for (int32 i = 0; i < Shapes.Num() && !Tunnel; ++i)
+				{
+					const FVector From = Body->Last[i].At.GetLocation();
+					const FVector To = Shapes[i].At.GetLocation();
+					if (FVector::Dist(From, To) < ContactMargin)
+					{
+						continue;
+					}
+					const FCollisionShape& Shape = Body->Last[i].Shape;
+					TArray<FHitResult> Hits;
+					World->SweepMultiByObjectType(Hits, From, To, Body->Last[i].At.GetRotation(), Objects, Shape, Params);
+					for (const FHitResult& Hit : Hits)
+					{
+						if (IsB(Hit.GetComponent(), A) && !Hit.bStartPenetrating)
+						{
+							Tunnel = 1;
+							break;
+						}
+					}
+					if (!Tunnel)
+					{
+						// a sweep stops at the first thing it blocks on: each b part near the way asked alone too
+						TArray<FOverlapResult> Near;
+						const FBox Way = FBox(From, From) + To;
+						World->OverlapMultiByObjectType(Near, Way.GetCenter(), FQuat::Identity, Objects,
+							FCollisionShape::MakeBox(Way.GetExtent() + FVector(Shape.GetExtent().GetMax() + ContactMargin)), Params);
+						for (const FOverlapResult& O : Near)
+						{
+							UPrimitiveComponent* C = O.GetComponent();
+							FHitResult Hit;
+							if (IsB(C, A) && C->SweepComponent(Hit, From, To, Body->Last[i].At.GetRotation(), Shape) && !Hit.bStartPenetrating)
+							{
+								Tunnel = 1;
+								break;
+							}
+						}
+					}
+				}
+			}
+			const FVector At = A->GetActorLocation();
+			const double Step = Body->bAt ? FVector::Dist(At, Body->At) : 0.0;
+			Body->At = At;
+			Body->bAt = true;
+			if (!bTouching)
+			{
+				Body->Last = Shapes;
+				Body->Run = 0;
+			}
+			// [t, depth, size, gap, tunnel, step]: cm
+			TArray<TSharedPtr<FJsonValue>> Row = {Num(T), Num(Depth), Num(Body->Size), Gap, Num(Tunnel), Num(Step)};
+			Body->Frames.Add(MakeShared<FJsonValueArray>(Row));
+		}
+	}
+}
+
+void FTaskProbeQueries::SampleContact(FQuery& Q, FJsonObject& Out)
+{
+	// rows: each a actor read since the previous sample, with its frames
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (TaskProbe::FContactBody& Body : Q.ContactBodies)
+	{
+		if (Body.Frames.Num() == 0)
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("name"), Body.Name);
+		Row->SetArrayField(TEXT("frames"), Body.Frames);
+		Body.Frames.Reset();
+		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	Out.SetArrayField(TEXT("rows"), Rows);
 }
 
 void FTaskProbeQueries::SampleRender(FJsonObject& Out)
