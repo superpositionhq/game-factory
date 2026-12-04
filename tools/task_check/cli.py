@@ -134,6 +134,11 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=1800,
                         help="seconds the editor pass may run (a play gets its own seconds and 600 s, as in the cloud)")
     parser.add_argument("--build-timeout", type=int, default=3600, help="seconds a build may run")
+    parser.add_argument("--as-solution", action="store_true",
+                        help="grade the task's reference as a solution's grade is made: a check on a play with rounds "
+                             "passes when 80 percent of its rounds pass (the Lab's grade), not 95 percent (what a "
+                             "task's reference is held to); to grade a delivered game, name its commit as the "
+                             "reference of a copy of the task")
     parser.add_argument("--no-judge-shots", dest="judge_shots", action="store_false",
                         help="don't play judge checks' plays or save their screenshots (by default each judge check's "
                              "screenshots of the start and the reference are saved under <task>/judge-shots/ to be "
@@ -145,6 +150,7 @@ def main(argv=None):
     parser.add_argument("--side", choices=("start", "reference"), default="reference",
                         help="with --watch: the side to show (default: reference)")
     args = parser.parse_args(argv)
+    check.AS_SOLUTION = args.as_solution
 
     repo = Path(args.repo).resolve()
     if not (repo / ".git").exists():

@@ -120,3 +120,40 @@ class Rounds(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SolutionRule(unittest.TestCase):
+    """A solution's grade passes a rounds check at the Lab's GRADE_SHARE (80 %); a task's reference is held to SHARE
+    (95 %: every one of the writer's 8). A pilot's model build that failed 1 round in 8 scored 0.765 here and 1.00 in the
+    Lab before the two were one rule."""
+
+    def tearDown(self):
+        check.AS_SOLUTION = False
+
+    def one_short(self):
+        task = task_with(rests())
+        game = Game("hardcoded")
+        writer = set(task_rounds.WRITER_SEEDS)
+        game_seeds = sorted(writer)[:7]  # passes 7 of the 8 rounds
+        original = Game.play
+
+        def play(self_, *a, **k):
+            seed = seed_of(k.get("inputs"))
+            self_.kind = "reference" if seed in game_seeds else "start"
+            return original(self_, *a, **k)
+        game.play = play.__get__(game)
+        return task, game
+
+    def test_a_solution_passing_7_of_8_rounds_passes_and_a_reference_does_not(self):
+        task, game = self.one_short()
+        held, _ = graded(task, game, Game("start"))
+        self.assertFalse(held["checks"][0]["passed"], held["checks"][0])
+        self.assertIn("(7 of 8 rounds passed)", held["checks"][0]["detail"])
+        task, game = self.one_short()
+        sides = {"reference": side("reference", Game("reference"), task), "start": side("start", Game("start"), task),
+                 "tried": side("tried", game, task)}
+        tried = check.Grade(task, "reference", sides["start"], sides["reference"], {}, side=sides["tried"]).run()
+        self.assertTrue(tried["checks"][0]["passed"], tried["checks"][0])
+        task, game = self.one_short()
+        check.AS_SOLUTION = True
+        self.assertTrue(graded(task, game, Game("start"))[0]["checks"][0]["passed"])

@@ -34,6 +34,13 @@ VALID   <game>-corr-<slug>
 INVALID <game>-fix-<slug>: start already passes every required probe
 ```
 
+**Two rules for rounds, as the Lab has them.** A task's reference must pass 95 % of a rounds check's rounds and the
+start fail 95 % (here every one of the writer's 8: the Lab's check of a task holds its own 20 rounds to the same
+share). A solution's grade passes a rounds check when 80 % of its rounds pass: the Lab grades every run that way, and
+so does this checker when it grades a task try's run, or the reference with `--as-solution`. To grade a delivered game
+as the Lab would, name its commit as `seed.reference` in a copy of the task and run `--as-solution`: a game that fails
+one round in 8 then passes, as it would in the Lab, though it would not pass as a task's reference.
+
 Options: `--keep` keeps the built copies (to look at a build or rerun a play by hand), `--out DIR` puts the results
 elsewhere, `--scratch DIR` puts the copies elsewhere, `--direct` runs Unreal without the machine's job slots,
 `--timeout S` (the editor pass, default 1800) and `--build-timeout S` (default 3600).

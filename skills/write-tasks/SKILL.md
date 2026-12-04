@@ -1442,7 +1442,9 @@ layout can be passed by a game that handles that layout alone; rounds can't.
 - `vary` names 1 to 8 ranges, `[low, high]` or an object of `choices`; an input value names one as `"$name"` (a point's
   coordinate, a teleport's place or yaw, an offset, a damage, a set's value). Each round is its own launch with its
   own values, and the game's global random seeded for it ([docs/task-probes.md](../../docs/task-probes.md), 1.1).
-- task-check plays seeds 0 to 7 and needs the reference to pass every one and the start to fail every one. The Lab
+- task-check plays seeds 0 to 7 and needs the reference to pass every one and the start to fail every one. A
+  solution's grade (the Lab's, and this checker's grade of a task try's run or of `task-check.py --as-solution`)
+  passes a rounds check when 80 % of its rounds pass; a reference is held to 95 % (every one of 8 here). The Lab
   plays rounds of its own that you never see, and a grade draws new ones every run. So write the reference so it works
   for every value in the range, as a player would see it work; never for the eight rounds you see here.
 - Keep each range inside what the instruction states: the deck's extent, not the sky; the lanes the game has. A range
