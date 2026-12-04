@@ -264,11 +264,13 @@ def inputs(rows):
             row.update(tap=spot(r["tap"]), finger=int(r.get("finger", 0)))
             if r.get("hold") is not None:
                 row["hold"] = float(r["hold"])
+            row.update({k: True for k in ("optional", "disabled") if r.get(k) is True})  # (Lab game grader 1.50.3)
         elif "drag" in r:
             row.update(drag=[spot(x) for x in r["drag"]], finger=int(r.get("finger", 0)))
             for k in ("over", "hold"):
                 if r.get(k) is not None:
                     row[k] = float(r[k])
+            row.update({k: True for k in ("optional", "disabled") if r.get(k) is True})
         elif "cursor" in r:
             row.update(cursor=_floats(r["cursor"]))
         elif "widget" in r:  # a click: `optional` and `disabled` only when set (probes.excused reads them)

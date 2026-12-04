@@ -324,7 +324,10 @@ finger's touches are at least 0.1 s apart, from one's lift to the next one's sta
 play's end: the validator refuses a task that asks otherwise. They reach the game through Slate as a touch screen's
 do, so a UMG or Slate widget takes them as a player's and what no widget takes reaches the game view (the player
 controller's touch input). A spot whose widget isn't on screen is listed in probe.json `inputs_missed` (kind `tap` or
-`drag`). Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
+`drag`). Since Lab game grader 1.50.3 a tap or a drag on a widget may say what a click may: `"optional": true`, no
+miss when no widget matches it (a widget the game shows only in some states), and `"disabled": true`, landed when its
+button is shown but disabled (a button the game disables by design); each excuses only its own reason, and only on a
+widget. A UMG button is also found by its own caption (a whole caption first, then its first line). Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
 any task; a mobile game is played by touch, so its tasks' plays drive it with touches and `Android_Back`, never
 with a key or the mouse.
 
