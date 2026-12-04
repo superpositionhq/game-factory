@@ -314,12 +314,15 @@ switches, so a game graded one way and played another can't pass; it never reads
    nothing rising above where it fell from, nothing inside a band it must not enter, things resting where they are
    supported), never through which component a build used.
 8. **Fairness in the same rule**: name a second, different correct solution in the task's hidden notes
-   (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`) and hold every check to it; checks read
-   results; hidden pass lines stay hidden; nothing asserts a name, order, format or timing the instruction does not
-   give.
+   (`second_solution` in its `task.write` row of `tasks-workflow.jsonl`), in another method and another layout and
+   starting state, and build it and play every check on it; list each change of the reference the instruction does not
+   ask for (`reference_changes_not_asked`), and no check or play depends on one; a measure about a place reads only
+   samples in that place; checks read results; hidden pass lines stay hidden; nothing asserts a name, order, format or
+   timing the instruction does not give.
 
-The validator holds every task with a lead tag to these (section 6); a task without one, every task written before
-2026-12-03, is not touched: never add a lead tag to a shipped or returned task.
+The validator holds every task with a lead tag to these (section 6); a task first written from 2026-12-04
+06:00 UTC on must carry one; an untagged task written earlier is not touched: never add a lead tag to a shipped or
+returned task.
 
 ## 2. Picking the commits
 
@@ -445,7 +448,12 @@ start. They still gate: a run must pass the required ones to be solved. `validat
 task a no-op would earn anything on. **Weight 0 belongs only in `builds`, `boots` and `still_works`**, the milestones a
 no-op passes; every probe in any other milestone (`fixed`, `done`, `fixed_hud`, ...) carries weight 1 or more, since an
 outcome that pays nothing rewards no work. A check that must hold but that the start already passes is a keep: it goes
-in `still_works` with weight 0, never as a weight-0 probe beside the outcomes. The usual order:
+in `still_works` with weight 0, never as a weight-0 probe beside the outcomes. A probe whose play can miss the
+situation it reads (the target never came into view, the timer never ran low) names a `given` (task-probes.md,
+section 1): a measure of the same play that shows the situation was set up. Without it, a play that never got there
+reads as the game's failure, or as a pass of a check that something must not happen. A check about aiming at
+something reads the crosshair's line of sight with an `aim` measure (section 2.23), never the camera's yaw alone, since
+where the camera points depends on where the play stands. The usual order:
 
 1. `builds`: `build` (`editor_builds`).
 2. `boots`: `boot` 60 s (`boots_clean`), `needs` the build.
@@ -1207,7 +1215,9 @@ Read each task this way:
   `*_exercised` probe on it, fewer than 2 whole-play invariant probes on 2 task plays, and a task with no
   `second_solution` note; on a game whose every task has a lead tag, the mix rule with its genre exception (docs/task-strength.md, sections 1 and 7).
   `--strength-bar warn` makes these warnings, and a game started before 2026-12-04 06:00 UTC (its workflow.jsonl's
-  first row) gets them as warnings by default. A task without a lead tag is never held to them.
+  first row) gets them as warnings by default. A task without a lead tag is held only to carrying one when it was
+  first written at or after 2026-12-04 06:00 UTC (its first `task.write` row, else the commit that added it on the
+  tasks branch); one written earlier is never held to them.
 - `limits`: 400 turns, 480 min, 150 USD, 1800 s tool timeout unless the task needs more; a long thread needs room.
 - `tools/validate-game.py` fails a task that is `easy`, has no `seed.reference`, has fewer than 3 required probes
   outside `still_works`, or has a required check (a probe, its play, a judge's plays) or a `play_map` that names

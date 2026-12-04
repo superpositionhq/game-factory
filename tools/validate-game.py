@@ -1433,6 +1433,11 @@ def seen_errors(n, measure, play):
     return errs
 
 
+# (Lab game grader 1.51.0) the measures a play samples and probes.measured reads, so a given may name one
+RUNTIME_PROBES = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
+                  "log", "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", "ended", "aim")
+
+
 def measure_shape_errors(n, measure):
     """A measure's shape rules, for check `n`, wherever the measure is (a probe's own, a `since` event's): a screen
     rect and a ground box are [x0, y0, x1, y1] with x0 < x1 and y0 < y1; a ground measure takes a point `xy` or a
@@ -1441,6 +1446,12 @@ def measure_shape_errors(n, measure):
     or count when it reads its signature, regular expressions that compile and a select rect with x0 < x1 and y0 < y1;
     and measure_errors."""
     errs, probe = [], measure.get('probe')
+    if probe == 'aim':  # (Lab game grader 1.51.0)
+        if (measure.get('field') != 'out_of_arc') != (measure.get('target') is not None):
+            errs.append(f'check {n}: an aim measure takes a `target` exactly when its field is in_arc or on_target')
+        reach = measure.get('reach')
+        if isinstance(reach, list) and len(reach) == 2 and not 0 <= reach[0] < reach[1]:
+            errs.append(f"check {n}: an aim measure's reach is [near, far] cm with 0 <= near < far")
     if probe == 'screen':
         rect = measure.get('rect')
         if isinstance(rect, list) and len(rect) == 4 and not (rect[0] < rect[2] and rect[1] < rect[3]):
@@ -1661,6 +1672,12 @@ def probe_errors(c, seed, ref, plays):
         errs.extend(seen_errors(n, measure, play))
     errs.extend(measure_shape_errors(n, measure))
     errs.extend(since_errors(n, measure))
+    given = c.get('given') if isinstance(c.get('given'), dict) else None
+    if given is not None and isinstance(given.get('measure'), dict):  # (Lab game grader 1.51.0) read in the same play
+        errs.extend(measure_shape_errors(n, given['measure']))
+        if given['measure'].get('probe') not in RUNTIME_PROBES:
+            errs.append(f"check {n}: a given is read from the check's play, so its measure is one a play samples, "
+                        "never an asset, files, seen or trace measure")
     if rel and expect.get('op') in ('==', '!='):
         errs.append(f'check {n}: == and != take a literal value, never a calibrated threshold')
     if rel == 'calibrate' and not ref:
@@ -2186,6 +2203,14 @@ def workflow_rows(repo, ref):
     return rows
 
 
+def tasks_first_written(repo, ref, rows):
+    """{task name: when it was first written}: its first task.write row in tasks-workflow.jsonl (`rows`), else the
+    first commit that added Tasks/<name>.json on the tasks branch `ref` (task_strength.first_written)."""
+    log = _git(repo, '-c', 'core.quotepath=off', 'log', '--diff-filter=A', '--format=@%cI', '--name-only', ref, '--',
+               'Tasks')
+    return task_strength.first_written(rows, log.stdout.decode('utf-8', 'replace') if log.returncode == 0 else '')
+
+
 def check_repo_tasks(rep, repo, files=None):
     """The game's tasks on its orphan `tasks` branch (`tasks`, else `origin/tasks`): Tasks/<name>.json, one GameTask
     each, name = file stem, seeds on commits of main's history (ancestors of HEAD, the main branch in a game checkout)
@@ -2270,9 +2295,12 @@ def check_repo_tasks(rep, repo, files=None):
     report_task_bar(rep, a, ref, large_task_errors(tags))
     leads = {n: task_strength.lead({'tags': v}) for n, v in tags.items()}
     report_strength(rep, a, ref, task_strength.mix_errors(leads, task_strength.game_genre(tags)))
-    for n in task_strength.second_solution_missing(workflow_rows(repo, ref), sorted(n for n, k in leads.items() if k)):
+    rows = workflow_rows(repo, ref)
+    for n in task_strength.second_solution_missing(rows, sorted(n for n, k in leads.items() if k)):
         report_strength(rep, a, f'{ref}:Tasks/{n}.json', 'no task.write row in tasks-workflow.jsonl names a second, '
                        'different correct solution (params.second_solution)')
+    for n, e in task_strength.lead_missing(leads, tasks_first_written(repo, ref, rows)):
+        report_strength(rep, a, f'{ref}:Tasks/{n}.json', [e])
     rep.note(a, f'{len(paths)} task(s) on {ref} (at least {MIN_TASKS}, up to about 10, every one a long thread)')
 
 

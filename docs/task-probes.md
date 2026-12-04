@@ -48,6 +48,12 @@ Words used here:
 - `play`: where the measurement is taken (section 1.1).
 - `measure`: what to measure (section 2). Every measure reduces to **one number** (booleans are 0/1).
 - `expect`: the threshold that number is compared with (section 1.2).
+- `given` (optional, Lab game grader 1.51.0): what the play must establish before the measure says anything, as
+  `{"describe": ..., "measure": ..., "expect": {"op": ..., "value": ...}}`: a measure of the same play (one a play
+  samples, never an asset, files, seen or trace measure) meeting a literal. When it reads nothing or misses its
+  expect, the check reads nothing and fails "not established: <describe>", never a pass. Use it when the play can miss
+  the situation the check is about (the target never came into view, the timer never ran low), so a play that never
+  set it up does not read as the game's failure or, worse, as a pass of a "must not happen" check.
 
 ### 1.1 Plays
 
@@ -358,7 +364,12 @@ finger's touches are at least 0.1 s apart, from one's lift to the next one's sta
 play's end: the validator refuses a task that asks otherwise. They reach the game through Slate as a touch screen's
 do, so a UMG or Slate widget takes them as a player's and what no widget takes reaches the game view (the player
 controller's touch input). A spot whose widget isn't on screen is listed in probe.json `inputs_missed` (kind `tap` or
-`drag`). Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
+`drag`). Since Lab game grader 1.50.3 a tap or a drag on a widget may say what a click may: `"optional": true`, no
+miss when no widget matches it (a widget the game shows only in some states), and `"disabled": true`, landed when its
+button is shown but disabled (a button the game disables by design); each excuses only its own reason, and only on a
+widget. A UMG button is also found by its own caption (a whole caption first, then its first line). Since Lab game grader 1.50.4 a touch's widget no widget or button
+matches goes to the one place on screen whose text reads it (a whole text, then a text's first line), as a click's
+does; text shown in two places or more is still a miss. Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
 any task; a mobile game is played by touch, so its tasks' plays drive it with touches and `Android_Back`, never
 with a key or the mouse.
 
@@ -1321,3 +1332,29 @@ a run on an invalid task is void.
 5): 1 in a sample whose text the select picks shows, as a number anywhere in a text (any format), how many actors each
 select matches in that same sample; else 0. Read with `agg` mean against a calibrated threshold: the share of a fight
 the UI keeps up with the world ("the screen shows how many fighters each side has").
+
+### 2.23 `aim`: the crosshair's line of sight against the weapons (Lab game grader 1.51.0)
+
+```json
+{"probe": "aim", "field": "in_arc", "guns": {"class": "Turret"}, "target": {"class": "Drone"},
+ "window": [4, 30], "agg": "max"}
+```
+
+The line of sight is the camera's centre line (the crosshair in the middle of the screen), read at every camera row
+of the play against the weapons `guns` selects (each one's place and heading, its yaw). Each sample reads 1 or 0:
+
+- `in_arc`: an actor `target` selects stands on the line of sight (its foot within `hit` cm of it, in front of the
+  camera, no more than 1 m below the lowest gun) and, seen from one of the guns, bears within `beam` degrees of square
+  to the gun's heading on either side, `reach` [near, far] cm away across the ground, no higher above the gun than
+  `rise` degrees.
+- `out_of_arc`: every point of the line of sight, out to 400 m or until it is 3 m below the lowest gun, is straight
+  above or below a gun, more than 45 degrees above it, or at least `clear` degrees off square to its heading, for
+  every gun: whatever the crosshair points at lies clearly outside every side arc. Takes no `target`.
+- `on_target`: a target stands on the line of sight within `reach` of one of the guns.
+
+Defaults: `beam` 35, `clear` 50, `reach` [800, 9000], `rise` 10, `hit` 300. `above` (optional, Lab game grader 1.52.0): cm over a target's foot where the line of sight must pass, so the
+crosshair is read on its body rather than at its feet; `lift` (optional): cm a target's foot may stand above the lowest
+gun at most, so only targets on the ground count. `block` (optional): actors the line of
+sight must not pass through on its way to the target (the player's own vehicle), each taken as the box of its extents.
+A sample with no gun reads nothing. A `since` event on an aim measure that never comes reads "not established".
+

@@ -1388,6 +1388,14 @@ void UTaskProbe::StartTouch(const FScriptedKey& K, UWorld* World)
 		FString Label;
 		if (S.bWidget ? !TaskProbe::WidgetCentre(World, S.Widget, At, Label) : !TaskProbe::ViewportPoint(S.At.X, S.At.Y, At))
 		{
+			FString Disabled;
+			if (S.bWidget && TaskProbe::DisabledButtonShown(World, S.Widget, Disabled))
+			{
+				// a button the game disabled: a finger on it does nothing, as a player's (Lab game grader 1.50.3: a touch
+				// that says `disabled` has landed on it; any other is a miss, as before)
+				Missed(K, Kind, Named(S), FString::Printf(TEXT("a button matches it (%s), shown but disabled: the touch does nothing"), *Disabled));
+				return;
+			}
 			Missed(K, Kind, Named(S), S.bWidget ? TEXT("no visible widget matches it, UMG or a Slate button") : TEXT("no game viewport"));
 			return;
 		}

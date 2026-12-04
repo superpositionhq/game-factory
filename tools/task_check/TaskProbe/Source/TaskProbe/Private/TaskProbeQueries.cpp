@@ -41,6 +41,7 @@
 #include "Components/LocalLightComponent.h"
 #include "Components/MeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PanelWidget.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/ProgressBar.h"
 #include "Components/RectLightComponent.h"
@@ -1707,6 +1708,79 @@ bool ViewportPoint(double Fx, double Fy, FVector2D& OutAbsolute)
 	return true;
 }
 
+/** Read a UMG button's own visible caption tree. UMG overlays need not descend from the SViewport that the
+ *  Slate fallback walks, so their captions must be resolved in the UMG tree as well. */
+static bool ButtonCaptionMatches(UButton* Button, const FString& Key, bool bFirstLine)
+{
+	TArray<FString> Texts;
+	TFunction<void(UWidget*, int32)> Walk = [&](UWidget* W, int32 Depth)
+	{
+		if (!W || Depth > 64 || !WidgetVisible(W))
+		{
+			return;
+		}
+		if (const UTextBlock* T = Cast<UTextBlock>(W))
+		{
+			Texts.Add(T->GetText().ToString());
+		}
+		else if (const URichTextBlock* R = Cast<URichTextBlock>(W))
+		{
+			Texts.Add(R->GetText().ToString());
+		}
+		if (UPanelWidget* Panel = Cast<UPanelWidget>(W))
+		{
+			for (int32 Index = 0; Index < Panel->GetChildrenCount(); ++Index)
+			{
+				Walk(Panel->GetChildAt(Index), Depth + 1);
+			}
+		}
+		else if (UUserWidget* User = Cast<UUserWidget>(W))
+		{
+			Walk(User->WidgetTree ? User->WidgetTree->RootWidget : nullptr, Depth + 1);
+		}
+	};
+	Walk(Button, 0);
+	for (const FString& Text : Texts)
+	{
+		int32 Break = INDEX_NONE;
+		if ((!bFirstLine && LabelKey(Text) == Key) ||
+			(bFirstLine && Text.FindChar(TEXT('\n'), Break) && LabelKey(Text.Left(Break)) == Key))
+		{
+			return true;
+		}
+	}
+	return !bFirstLine && Texts.Num() > 1 && LabelKey(FString::Join(Texts, TEXT(" "))) == Key;
+}
+
+static UButton* FindCaptionButton(UWorld* World, const FString& Want, bool bEnabled)
+{
+	const FString Key = LabelKey(Want);
+	if (Key.IsEmpty())
+	{
+		return nullptr;
+	}
+	TArray<UUserWidget*> Tops;
+	ViewportWidgets(World, Tops);
+	UButton* Found = nullptr;
+	// A whole caption wins over a first-line match, after callers have tried names and classes.
+	for (int32 Pass = 0; Pass < 2 && !Found; ++Pass)
+	{
+		for (UUserWidget* Top : Tops)
+		{
+			ForEachWidgetDeep(Top, [&](UWidget* W)
+			{
+				UButton* B = Cast<UButton>(W);
+				if (!Found && B && B->GetIsEnabled() == bEnabled && WidgetVisible(B) &&
+					ButtonCaptionMatches(B, Key, Pass == 1))
+				{
+					Found = B;
+				}
+			});
+		}
+	}
+	return Found;
+}
+
 UButton* FindButton(UWorld* World, const FString& Want)
 {
 	TArray<UUserWidget*> Tops;
@@ -1724,8 +1798,10 @@ UButton* FindButton(UWorld* World, const FString& Want)
 	{
 		ForEachWidgetDeep(Top, Visit);
 	}
-	return Found;
+	return Found ? Found : FindCaptionButton(World, Want, true);
 }
+
+static bool FindTextPlace(const FString& Want, FVector2D& OutCentre, FString& OutLabel);
 
 bool WidgetCentre(UWorld* World, const FString& Want, FVector2D& OutCentre, FString& OutLabel)
 {
@@ -1752,7 +1828,21 @@ bool WidgetCentre(UWorld* World, const FString& Want, FVector2D& OutCentre, FStr
 	{
 		ForEachWidgetDeep(Top, Visit);
 	}
-	return bFound || FindSlateButton(Want, OutCentre, OutLabel).IsValid();
+	if (!bFound)
+	{
+		if (UButton* B = FindCaptionButton(World, Want, true))
+		{
+			const FGeometry& G = B->GetCachedGeometry();
+			const FVector2D Size(G.GetAbsoluteSize());
+			if (Size.X > 0.0 && Size.Y > 0.0)
+			{
+				bFound = true;
+				OutCentre = FVector2D(G.GetAbsolutePosition()) + Size * 0.5;
+				OutLabel = FString::Printf(TEXT("%s (Button, caption %s)"), *B->GetName(), *Want);
+			}
+		}
+	}
+	return bFound || FindSlateButton(Want, OutCentre, OutLabel).IsValid() || FindTextPlace(Want, OutCentre, OutLabel);
 }
 
 /** Do, with a renderer of its own for a `has` `lit` while none is set (defined after FGlowRender). */
@@ -2314,6 +2404,63 @@ TSharedPtr<SWidget> FindSlateButton(const FString& Want, FVector2D& OutCentre, F
 	return FindSlateButtonIn(Want, true, OutCentre, OutLabel);
 }
 
+/** (Lab game grader 1.50.4) A touch's widget no widget or button has by its name, type or caption: the one place under the
+ *  game viewport whose text reads it, a whole text first, then a text's first line ("Advance\n300 wood"), as a player
+ *  puts a finger on the words they see whatever control holds them (a game's own touch control, a border that takes
+ *  touches: the Second Age replay's Advance was one). Text shown in two places or more is no place. */
+static bool FindTextPlace(const FString& Want, FVector2D& OutCentre, FString& OutLabel)
+{
+	const UGameViewportClient* GVC = GEngine ? GEngine->GameViewport.Get() : nullptr;
+	const TSharedPtr<SViewport> Root = GVC ? GVC->GetGameViewportWidget() : nullptr;
+	const FString Key = LabelKey(Want);
+	if (!Root.IsValid() || Key.IsEmpty())
+	{
+		return false;
+	}
+	TArray<FBox2D> Places;
+	FString Read;
+	for (int32 Pass = 0; Pass < 2 && Places.Num() == 0; ++Pass)
+	{
+		WalkSlate(Root.ToSharedRef(), [&](const TSharedRef<SWidget>& W)
+		{
+			if (W->GetType() != TEXT("STextBlock") || !SlateVisible(W))
+			{
+				return;
+			}
+			const FString Text = StaticCastSharedRef<STextBlock>(W)->GetText().ToString();
+			int32 Break = INDEX_NONE;
+			if (Pass == 0 ? LabelKey(Text) != Key : !(Text.FindChar(TEXT('\n'), Break) && LabelKey(Text.Left(Break)) == Key))
+			{
+				return;
+			}
+			const FGeometry& G = W->GetTickSpaceGeometry();
+			const FVector2D Pos(G.GetAbsolutePosition());
+			const FVector2D Size(G.GetAbsoluteSize());
+			if (Size.X <= 0.0 || Size.Y <= 0.0)
+			{
+				return;  // never laid out: nothing a finger could touch
+			}
+			const FBox2D Box(Pos, Pos + Size);
+			for (const FBox2D& Place : Places)
+			{
+				if (Place.Intersect(Box))
+				{
+					return;  // the same place read twice
+				}
+			}
+			Places.Add(Box);
+			Read = Text;
+		});
+	}
+	if (Places.Num() != 1)
+	{
+		return false;
+	}
+	OutCentre = Places[0].GetCenter();
+	OutLabel = FString::Printf(TEXT("text \"%s\""), *Read.Replace(TEXT("\n"), TEXT(" / ")));
+	return true;
+}
+
 bool DisabledButtonShown(UWorld* World, const FString& Want, FString& OutLabel)
 {
 	TArray<UUserWidget*> Tops;
@@ -2331,6 +2478,14 @@ bool DisabledButtonShown(UWorld* World, const FString& Want, FString& OutLabel)
 	for (UUserWidget* Top : Tops)
 	{
 		ForEachWidgetDeep(Top, Visit);
+	}
+	if (!bFound)
+	{
+		if (UButton* B = FindCaptionButton(World, Want, false))
+		{
+			bFound = true;
+			OutLabel = FString::Printf(TEXT("%s (Button, caption %s)"), *B->GetName(), *Want);
+		}
 	}
 	FVector2D Centre;
 	return bFound || (FSlateApplication::IsInitialized() && FindSlateButtonIn(Want, false, Centre, OutLabel).IsValid());

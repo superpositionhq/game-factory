@@ -93,6 +93,12 @@ def needs(measure):
                  **({"agent": measure["agent"]} if measure.get("agent") is not None else {})}]
     if probe == "heard":  # (Lab game grader 1.26.0) one a play: the mix's 50 ms blocks hold every field
         return [{"kind": "heard"}]
+    if probe == "aim":  # (Lab game grader 1.51.0) the guns' places and headings, the targets'; the sight is the camera's
+        return [{"kind": "actors", "select": measure["guns"], "fields": ["x", "y", "yaw", "z"]},
+                *([{"kind": "actors", "select": measure["target"], "fields": ["x", "y", "z"]}]
+                  if measure.get("target") is not None else []),
+                *([{"kind": "actors", "select": measure["block"], "fields": ["x", "y", "z", *EXTENTS]}]
+                  if measure.get("block") is not None else [])]
     if probe == "track":
         return [{"kind": "track", "select": measure["select"]}]
     if probe == "agree":
@@ -157,7 +163,8 @@ def plan(task):
         if check["measure"]["probe"] not in tasks.RUNTIME:
             continue
         merged = out.setdefault(tasks.play_name(check), {})
-        for query in all_needs(check["measure"]):
+        given = check.get("given")  # (Lab game grader 1.51.0) its precondition's queries, of the same play
+        for query in all_needs(check["measure"]) + (all_needs(given["measure"]) if given is not None else []):
             qid = query_id(query)
             found = merged.setdefault(qid, {"id": qid, **{k: v for k, v in query.items() if k != "fields"}})
             if "fields" in query:
@@ -596,11 +603,12 @@ NEVER = "its event never happened"  # why a measure whose `since` event never ca
 
 
 def holds(value, op, limit):
-    """Whether `value` meets an expect's `op` and literal `limit` (== and != within 1e-9), as verdict.passes."""
+    """Whether `value` meets an expect's `op` and literal `limit` (==, !=, >= and <= within 1e-9), as verdict.passes."""
+    equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
     if op in ("==", "!="):
-        equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
         return equal if op == "==" else not equal
-    return {">": value > limit, ">=": value >= limit, "<": value < limit, "<=": value <= limit}[op]
+    # a value at its limit holds >= and <= whatever a float's last bit says (the Lab's game grader 1.50.5)
+    return {">": value > limit, ">=": value >= limit or equal, "<": value < limit, "<=": value <= limit or equal}[op]
 
 
 def event_time(event, probe):
@@ -614,8 +622,15 @@ def event_time(event, probe):
         if value is not None and holds(value, expect["op"], expect["value"]):
             return t, None
     said = f" in the play's first {fmt(within)} s" if within is not None else ""
+    if inner["probe"] == "aim":  # (Lab game grader 1.51.0) the play never set up what the check is about: said so
+        return None, f"not established: {AIM_WORDS[inner['field']]} at no sample of the play{said}"
     return None, (f"{NEVER} (its {inner['probe']} {inner['field']} never read {expect['op']} "
                   f"{fmt(expect['value'])}{said})")
+
+
+AIM_WORDS = {"in_arc": "the crosshair's line of sight held the target inside a gun's side arc",
+             "out_of_arc": "the crosshair's line of sight stayed clear of every gun's side arcs",
+             "on_target": "the crosshair's line of sight held the target within the weapon's reach"}
 
 
 def _nearest(rows, t, key=lambda r: r[0]):
@@ -734,6 +749,8 @@ def series(measure, probe):
         return _placed_spawns(measure, probe)
     if probe_kind == "ui" and field == "shows_count":
         return shows_count(measure, probe)
+    if probe_kind == "aim":
+        return _aim_series(measure, probe)
     if probe_kind in tasks.SCENE:  # (Lab game grader 1.52.0) every field read by scene.py
         queries = needs(measure)
         other = _samples(probe, query_id(queries[1])) if len(queries) > 1 else []
@@ -793,6 +810,112 @@ def series(measure, probe):
 ONSET_RISE = 9.0  # dB a band rises over the two blocks before it, for a sound's start (heard onsets)
 ONSET_FLOOR = -60.0  # dBFS a block is at least, for one
 ONSET_GAP = 0.15  # s between two onsets at least
+
+
+def _actor_rows(probe, select, t, fields):
+    """[[field values]] of the actors `select` picks in the actors sample nearest play time `t` (every field read, as
+    numbers), or None when the play has no such sample."""
+    sample = _nearest(_samples(probe, query_id({"kind": "actors", "select": select})), t, key=lambda s: s["t"])
+    if sample is None:
+        return None
+    out = []
+    for row in sample.get("rows") or []:
+        values = [number(row.get(f)) for f in fields] if isinstance(row, dict) else [None]
+        if None not in values:
+            out.append(values)
+    return out
+
+
+# (Lab game grader 1.51.0) how an aim measure reads the line of sight
+AIM_FAR = 40000.0  # cm of the line of sight out_of_arc reads
+AIM_STEP = 50.0  # cm between the points of it it reads
+AIM_BELOW = 300.0  # cm under the lowest gun where the line of sight is taken to have met the ground
+AIM_FOOT = 100.0  # cm under the lowest gun a target's foot may stand and still be above the ground (not sunk in it)
+AIM_ABOVE = 45.0  # degrees above a gun no side arc reaches (a gun's elevation)
+AIM_SHORT = 300.0  # cm short of a target's foot where its line of sight stops being read for anything in the way
+
+
+def _bearing(gun, x, y):
+    """(cm across the ground from `gun` [x, y, yaw, z] to (x, y), degrees off square to its heading: 0 abeam, 90 dead
+    ahead or astern)."""
+    dx, dy = x - gun[0], y - gun[1]
+    rel = (math.degrees(math.atan2(dy, dx)) - gun[2] + 180.0) % 360.0 - 180.0
+    return math.hypot(dx, dy), abs(abs(rel) - 90.0)
+
+
+def _through_box(eye, foot, box):
+    """Whether the segment from `eye` to 3 m short of `foot` passes through `box` [x, y, z, ex, ey, ez]: the box of
+    those half extents standing on (x, y, z)."""
+    length = _distance(eye, foot)
+    if length <= AIM_SHORT:
+        return False
+    end = [e + (f - e) * (1.0 - AIM_SHORT / length) for e, f in zip(eye, foot, strict=True)]
+    low = [box[0] - box[3], box[1] - box[4], box[2]]
+    high = [box[0] + box[3], box[1] + box[4], box[2] + 2.0 * box[5]]
+    t0, t1 = 0.0, 1.0
+    for i in range(3):
+        d = end[i] - eye[i]
+        if abs(d) < 1e-9:
+            if not low[i] <= eye[i] <= high[i]:
+                return False
+            continue
+        a, b = (low[i] - eye[i]) / d, (high[i] - eye[i]) / d
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+        if t0 > t1:
+            return False
+    return True
+
+
+def _aim_series(measure, probe):
+    """[(t, 1, 0 or None)] of an aim measure, one per camera row of the play: `in_arc`, a target on the crosshair's line
+    of sight inside a gun's side arc (within `beam` degrees of square to its heading, `reach` cm away, no more than
+    `rise` degrees above it); `out_of_arc`, every point of the line of sight clear of every gun's side arcs by `clear`
+    degrees; `on_target`, a target on the line of sight within reach. A sample with no gun reads nothing."""
+    out = []
+    for row in _rows(probe, "camera", 7):
+        t, eye, ahead = row[0], row[1:4], _forward(row[4], row[5])
+        guns = _actor_rows(probe, measure["guns"], t, ("x", "y", "yaw", "z"))
+        if not guns:
+            out.append((t, None))
+            continue
+        if measure["field"] == "out_of_arc":
+            floor, s, clear = min(g[3] for g in guns) - AIM_BELOW, 0.0, True
+            while clear and s <= AIM_FAR:
+                p = [e + s * a for e, a in zip(eye, ahead, strict=True)]
+                if p[2] < floor:
+                    break
+                for gun in guns:
+                    across, off = _bearing(gun, p[0], p[1])
+                    if across < 100.0 or math.degrees(math.atan2(p[2] - gun[3], across)) > AIM_ABOVE:
+                        continue
+                    if off < measure["clear"]:
+                        clear = False
+                        break
+                s += AIM_STEP
+            out.append((t, 1.0 if clear else 0.0))
+            continue
+        lowest = min(g[3] for g in guns)
+        found, floor = 0.0, lowest - AIM_FOOT
+        boxes = (_actor_rows(probe, measure["block"], t, ("x", "y", "z", *EXTENTS)) or []) if measure.get("block") \
+            else []
+        for foot in _actor_rows(probe, measure["target"], t, ("x", "y", "z")) or []:
+            # (Lab game grader 1.52.0) where the line of sight must pass: `above` cm over the foot (its body)
+            seen = [foot[0], foot[1], foot[2] + (measure.get("above") or 0.0)]
+            along = sum((f - e) * a for f, e, a in zip(seen, eye, ahead, strict=True))
+            off_line = _distance(seen, [e + along * a for e, a in zip(eye, ahead, strict=True)])
+            if along <= 0 or off_line > measure["hit"] or foot[2] < floor or \
+                    (measure.get("lift") is not None and foot[2] > lowest + measure["lift"]) or \
+                    any(_through_box(eye, seen, box) for box in boxes):
+                continue
+            for gun in guns:
+                across, off = _bearing(gun, foot[0], foot[1])
+                if not measure["reach"][0] <= across <= measure["reach"][1]:
+                    continue
+                if measure["field"] == "on_target" or (
+                        off <= measure["beam"] and math.degrees(math.atan2(foot[2] - gun[3], across)) <= measure["rise"]):
+                    found = 1.0
+        out.append((t, found))
+    return out
 
 
 def heard_series(field, values):
@@ -1093,29 +1216,46 @@ def missed(probe):
 
 NOT_SHOWN = "no visible button matches it"  # the plugin's words for a click no button takes (an `optional` click)
 DISABLED = "shown but disabled"  # its words for a click whose button is shown disabled (a `disabled` click)
+NO_WIDGET = "no visible widget matches it"  # its words for a touch whose widget isn't shown (an `optional` touch)
 COVERED = "covered by another control"  # its words for a click on a button something else is drawn over: no option
 # excuses it (a player's press there lands on what is over it)
 SHOT_WHEN = "shot_when"  # the kind of a missed shot whose event never came (its why: NEVER)
 
 
+def _marked(i):
+    """[(kind, t, widget, optional, disabled)] of one input as sent that says `optional` or `disabled`: a click's
+    widget, or each widget a tap or a drag is put on (Lab game grader 1.50.3)."""
+    if not isinstance(i, dict) or not isinstance(i.get("t"), int | float) or not (
+            i.get("optional") is True or i.get("disabled") is True):
+        return []
+    if i.get("click") is True and isinstance(i.get("widget"), str):
+        widgets, kind = [i["widget"]], "click"
+    elif "tap" in i or "drag" in i:
+        kind = "tap" if "tap" in i else "drag"
+        spots = [i["tap"]] if kind == "tap" else i["drag"] if isinstance(i["drag"], list) else []
+        widgets = [s["widget"] for s in spots if isinstance(s, dict) and isinstance(s.get("widget"), str)]
+    else:
+        return []
+    return [(kind, i["t"], w, i.get("optional") is True, i.get("disabled") is True) for w in widgets]
+
+
 def excused(probe, inputs):
-    """`probe` with the misses its play's own clicks allow taken out of `inputs_missed`, as the Lab's game grader reads
-    a play since 1.14.0: an `optional` click no button matched, a `disabled` click whose button the plugin found shown
-    but disabled; kept apart under `inputs_excused`. Any other click's miss stays one. `inputs`: the play's inputs as
-    sent (tasks.inputs)."""
+    """`probe` with the misses its play's own clicks, taps and drags allow taken out of `inputs_missed`, as the Lab's
+    game grader reads a play since 1.14.0 (clicks) and 1.50.3 (taps and drags): an `optional` one no button or widget
+    matched, a `disabled` one whose button the plugin found shown but disabled; kept apart under `inputs_excused`. Any
+    other miss stays one. `inputs`: the play's inputs as sent (tasks.inputs)."""
     if not isinstance(probe, dict) or not isinstance(probe.get("inputs_missed"), list) or not isinstance(inputs, list):
         return probe
-    allowed = [(i["t"], i["widget"], i.get("optional") is True, i.get("disabled") is True) for i in inputs
-               if isinstance(i, dict) and i.get("click") is True and isinstance(i.get("widget"), str)
-               and isinstance(i.get("t"), int | float) and (i.get("optional") is True or i.get("disabled") is True)]
+    allowed = [m for i in inputs for m in _marked(i)]
     if not allowed:
         return probe
 
     def excuse(row):
-        return isinstance(row, dict) and row.get("kind") == "click" and any(
-            abs(row["t"] - t) < 0.05 and row.get("target") == widget and
-            ((optional and str(row.get("why")).startswith(NOT_SHOWN)) or (disabled and DISABLED in str(row.get("why"))))
-            for t, widget, optional, disabled in allowed)
+        return isinstance(row, dict) and any(
+            row.get("kind") == kind and abs(row["t"] - t) < 0.05 and row.get("target") == widget and
+            ((optional and str(row.get("why")).startswith(NOT_SHOWN if kind == "click" else NO_WIDGET)) or
+             (disabled and DISABLED in str(row.get("why"))))
+            for kind, t, widget, optional, disabled in allowed)
 
     rows = probe["inputs_missed"]
     return {**probe, "inputs_missed": [r for r in rows if not excuse(r)],
