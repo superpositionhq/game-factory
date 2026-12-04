@@ -10170,9 +10170,37 @@ static void SceneShapes(const UWorld* World, const AActor* A, TArray<TSharedPtr<
 	}
 }
 
+/** An actor with no collision at all (one the game makes solid by its own code): each drawn mesh (visible, not hidden
+ *  in game, its owner not hidden) by its local bounds as a box, turned with it. */
+static void SceneDrawnShapes(const UWorld* World, const AActor* A, TArray<TSharedPtr<FJsonValue>>& Out)
+{
+	if (A->IsHidden())
+	{
+		return;
+	}
+	TArray<UMeshComponent*> Meshes;
+	A->GetComponents<UMeshComponent>(Meshes);
+	for (UMeshComponent* M : Meshes)
+	{
+		if (!IsValid(M) || !M->IsRegistered() || M->GetWorld() != World || !M->IsVisible() || M->bHiddenInGame)
+		{
+			continue;
+		}
+		const FBox Local = M->CalcBounds(FTransform::Identity).GetBox();
+		if (!Local.IsValid)
+		{
+			continue;
+		}
+		FVector C, Axes[3];
+		SceneOriented(M->GetComponentTransform(), Local.GetCenter(), Local.GetExtent(), C, Axes);
+		Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+	}
+}
+
 void FTaskProbeQueries::SampleShapes(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
 {
-	// each actor the select matches (one attached under another match is part of it) with its collision shapes
+	// each actor the select matches (one attached under another match is part of it) with its collision shapes; one
+	// with none at all, with its drawn meshes' boxes
 	Out.SetField(TEXT("value"), Null());
 	if (!World)
 	{
@@ -10202,6 +10230,17 @@ void FTaskProbeQueries::SampleShapes(FQuery& Q, UWorld* World, APlayerController
 			if (!Matched.Contains(const_cast<AActor*>(Child)))
 			{
 				SceneShapes(World, Child, Shapes);
+			}
+		}
+		if (Shapes.IsEmpty())
+		{
+			SceneDrawnShapes(World, A, Shapes);
+			for (const AActor* Child : Attached)
+			{
+				if (!Matched.Contains(const_cast<AActor*>(Child)))
+				{
+					SceneDrawnShapes(World, Child, Shapes);
+				}
 			}
 		}
 		if (Shapes.IsEmpty())

@@ -1634,7 +1634,7 @@
     },
     "ClearanceMeasure": {
       "additionalProperties": false,
-      "description": "How far apart two sets of actors stand, by their collision (each simple shape of a primitive that blocks or\noverlaps anything: a box, a sphere, a capsule; a convex or mesh shape as its local box): each actor `select` picks\ngives its signed distance (cm) to the nearest actor `to` picks (never itself), below 0 how deep they sink into each\nother; `of` combines them (min: the closest one). 64 actors a select at most; past that no value.",
+      "description": "How far apart two sets of actors stand, by their collision (each simple shape of a primitive that blocks or\noverlaps anything: a box, a sphere, a capsule; a convex or mesh shape as its local box): each actor `select` picks\ngives its signed distance (cm) to the nearest actor `to` picks (never itself), below 0 how deep they sink into each\nother; `of` combines them (min: the closest one). 64 actors a select at most; past that no value. An actor with no\ncollision at all is read by its drawn meshes' boxes, turned with them.",
       "properties": {
         "agg": {
           "anyOf": [

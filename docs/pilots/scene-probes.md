@@ -6,10 +6,11 @@
 
 How actors sit together and how the player's view frames them, each read as one number (Lab game grader 1.52.0).
 Framing, sight and silhouette read what is **drawn** (an actor's visible primitives); clearance and overlap read
-**collision** (its colliding primitives' simple shapes); spacing reads places; coverage reads light. Every one is
-sampled like any measure (`window`, `at`, `agg`; default `last`) and none takes `since`. A select that matches more
-than 64 boxes or actors with shapes (1024 primitives for a silhouette) has no value that sample, never 0. How to write
-a scene task with them: [scene-composition.md](scene-composition.md).
+**collision** (its colliding primitives' simple shapes; an actor with no collision at all, its drawn meshes' boxes,
+turned with them); spacing reads places; coverage reads light. Every one is sampled like any measure (`window`, `at`,
+`agg`; default `last`) and none takes `since`. A select that matches more than 64 boxes or actors with shapes (1024
+primitives for a silhouette) has no value that sample, never 0. How to write a scene task with them:
+[scene-composition.md](scene-composition.md).
 
 - **`frame`** `{"probe": "frame", "select": <actor select>, "field": F}`: how the player's view frames what the select
   matches, by the drawn boxes of its primitives (27 lattice points inside each box). `on_screen`: the share of the
