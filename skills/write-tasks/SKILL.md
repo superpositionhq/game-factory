@@ -788,27 +788,11 @@ What each failure means and what to do (never by asking less of the solution, se
 The full list of reasons and their fixes is in [docs/task-check.md](../../docs/task-check.md), "Common reasons and
 fixes".
 
-### Scene composition checks
+### Scene measure pilot restriction
 
-For a new scene task, use at least two scene composition checks. Keep any look judge at or below a fifth of the outcome weight; the scene measures carry the rest.
-
-A task about how a place is built (`lead:scene`: layout, placement, framing, sight lines, spacing, light) is graded
-by the scene composition measures, never by the HUD: `frame` (in the shot, how big, how centred, how hidden),
-`sight` (one place can see another), `clearance` (how far apart two sets stand; below 0 sunk in), `overlap` (nothing
-sunk into anything), `spacing` (even, symmetric, how many in a region), `coverage` (how much of an area is lit),
-`silhouette` (the outline drawn alone from the camera). [docs/scene-composition.md](../../docs/scene-composition.md)
-is the how-to with a worked task; docs/task-probes.md section 2.25 has every field. The short version:
-
-- say the composition in the instruction ("the stalls back off the road so carts pass"), never a number;
-- select by a actor tag or class the start already has, never a name only the reference gives a piece;
-- put the camera or the eye at the spot with the play's inputs (`teleport_to` an actor the start has, with `face`),
-  and read `frame` or `sight` over a window after it;
-- what a player sees reads drawn bounds (`frame`, `sight`'s target, `silhouette`), what a body bumps into reads
-  collision (`clearance`, `overlap`): pick the one the ask is about;
-- lines at visible scale, from the start's and the reference's readings ("a metre clear" passes at 75 cm; "evenly
-  spaced" is `nn_spread` at 0.15 or less); two-sided ("seen from the gate", "hidden from inside the tavern") and
-  whole-play (`min` or `max` over a play sampled every 0.1 s);
-- name a second correct layout (other positions, the same composition) and hold every check to it.
+Do not use the new `frame`, `sight`, `clearance`, `overlap`, `spacing`, `coverage` or `silhouette` measures
+for ordinary tasks. They are reserved for Researcher pilot tasks until WP8 adds calibrated content-review
+support. Continue using the existing measures for scene tasks.
 
 ### Every ask has a check
 
