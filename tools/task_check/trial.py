@@ -290,6 +290,7 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
             log(f"  {label}: materializing {sha[:12]}")
             seeds.materialize(repo, sha, scratch / label)
             sides[label], machine = side(label, scratch / label, task, direct, timeout, build_timeout, evidence, log)
+            sides[label].commit = (repo, sha)  # read from the commit itself (source.committed)
         start, reference = sides["start"], sides["reference"]
         if not start.built() and tasks.fails_at_start(task) is None:
             return finish("ERROR", [f"the start doesn't build: {start.why_unbuilt()} (run task-check.py first)"])

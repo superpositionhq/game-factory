@@ -205,6 +205,9 @@ class Side:
 
     def __init__(self, name, project, task, timeout, build_timeout, evidence=None, log=print):
         self.name, self.project, self.task = name, project, task
+        # (repo, commit) of a side made from a commit, whose source checks read the commit itself; None for a task try's
+        # workspace, read from what was kept of it before its probe went in (source.remembered)
+        self.commit = None
         self.timeout, self.build_timeout = timeout, build_timeout
         self.evidence, self.log = evidence, log
         self.plan = probes.plan(task)
@@ -224,6 +227,14 @@ class Side:
         # task try), so seen checks are not asked
         self.answers = None
         self.watching = None  # the one play shown in a window on this side (watch_play), by the name _play gets
+
+
+    def source_text(self):
+        """{path: lines} of this side's text files as the game made them: its commit's (source.committed), or a task
+        try's workspace as kept before its probe went in (source.remembered, Unrecorded when nothing was kept)."""
+        if self.commit is not None:
+            return source.committed(*self.commit)
+        return source.remembered(self.project.folder)
 
     # -- the build ---------------------------------------------------------------------------------------------------
 
@@ -776,7 +787,7 @@ class Grade:
             hits = [line for line in side.boot(60)["log"].splitlines() if re.search(check["pattern"], line)]
             return not hits, f"{len(hits)} matching log line(s)" + (f": {hits[0][:200]}" if hits else "")
         if kind == "source_absent":
-            return source.check(check["pattern"], self.start.project.folder, side.project.folder)
+            return source.check(check["pattern"], self.start.source_text(), side.source_text())
         if kind == "file_exists":
             root = side.project.folder
             found = [p for p in root.glob(check["glob"]) if p.is_file()
@@ -1058,6 +1069,7 @@ def check_task(repo, task, raw, scratch, out_dir, keep=False, direct=False, time
             except seeds.WrongEngine as exc:
                 return finish("INVALID", [f"{side}: {exc}"])
             sides[side] = Side(side, project, task, timeout, build_timeout, evidence, log)
+            sides[side].commit = (repo, sha)
             sides[side].answers = held
             result[side] = {"commit": sha, **info, "missing_packages": map_gaps(repo, sha, task)}
         start, reference = sides["start"], sides.get("reference")

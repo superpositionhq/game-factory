@@ -8,6 +8,7 @@ import difflib
 import fnmatch
 import os
 import re
+import subprocess
 from pathlib import Path
 
 # the Unreal text files whose lines are read (the Lab's Unreal grader's TEXT_FILES); a Blueprint is binary, so code a
@@ -40,33 +41,81 @@ def _lines(path):
     return data.decode("utf-8", "replace").splitlines()
 
 
-_AS_MADE = {}  # a copy's resolved folder -> {path: lines} of its text files as the game made them (remember)
+_AS_MADE = {}  # a task try's workspace (its resolved folder) -> {path: lines} of its text files before its probe
+
+
+class Unrecorded(RuntimeError):
+    """A side's text files can't be read as the game made them: no commit names them and no record of them was kept
+    before the probe went in. Never read from the folder as it is now: the probe's own lines would read as the game's."""
+
+
+def _wanted(path):
+    parts = path.split("/")
+    return (any(fnmatch.fnmatchcase(parts[-1], g) for g in TEXT_FILES)
+            and not any(p in SKIP for p in parts[:-1]) and tuple(parts[:2]) != PROBE)
+
+
+def _split(data):
+    if data is None or len(data) > FILE_BYTES or b"\0" in data:
+        return []
+    return data.decode("utf-8", "replace").splitlines()
+
+
+def committed(repo, commit):
+    """{path: lines} of the text files of `commit` in `repo`, read from git's objects: a side that is a commit, as
+    committed, whatever any copy of it holds now."""
+    listing = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "-l", "--full-tree", commit],
+                             capture_output=True, check=True).stdout.split(b"\0")
+    blobs = {}
+    for entry in listing:
+        if not entry:
+            continue
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, sha, size = meta.split()
+        path = path.decode("utf-8", "replace")
+        if kind == b"blob" and mode != b"120000" and _wanted(path):
+            blobs[path] = (sha.decode(), int(size) if size != b"-" else 0)
+    found = {}
+    wanted = [(path, sha) for path, (sha, size) in sorted(blobs.items()) if size <= FILE_BYTES]
+    found.update({path: [] for path, (_, size) in blobs.items() if size > FILE_BYTES})
+    if wanted:
+        out = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], check=True, capture_output=True,
+                             input="".join(f"{sha}\n" for _, sha in wanted).encode()).stdout
+        at = 0
+        for path, _ in wanted:
+            header_end = out.index(b"\n", at)
+            size = int(out[at:header_end].split()[2])
+            found[path] = _split(out[header_end + 1:header_end + 1 + size])
+            at = header_end + 1 + size + 1
+    return found
 
 
 def remember(folder):
-    """Keep `folder`'s text files as they are now, before the checker adds its probe to it (seeds.add_probe calls this
-    first): what a source_absent check reads of that copy. A copy the checker made from a commit is the commit exactly
-    then, and a task try's workspace is what the agent left; nothing the checker, the engine's import or a build writes
-    into the copy afterwards (the probe's own settings, a saved-data folder name that differs from copy to copy) is
-    read as a line the game added."""
+    """Keep a task try's workspace's text files as the agent left them, before the checker adds its probe to it
+    (seeds.add_probe calls this first): what a source_absent check reads of that side (remembered). A copy made from a
+    commit is read from the commit itself (committed), never from this record or the copy."""
     key = str(Path(folder).resolve())
     if key in _AS_MADE and Path(folder, *PROBE).exists():
-        return  # its probe is in already (added twice): what was remembered first is the game's
+        return  # its probe is in already (added twice): what was kept first is the game's
     _AS_MADE[key] = {path: _lines(full) for path, full in text_files(folder).items()}
 
 
-def as_made(folder):
-    """{path: lines} of `folder`'s text files as remembered before its probe went in, else as they are now."""
+def remembered(folder):
+    """{path: lines} of a task try's workspace as it was before its probe went in; Unrecorded when nothing was kept."""
     kept = _AS_MADE.get(str(Path(folder).resolve()))
-    return kept if kept is not None else {path: _lines(full) for path, full in text_files(folder).items()}
+    if kept is None:
+        raise Unrecorded(f"{folder} has no record of its files from before its probe went in, and no commit names "
+                         "them: its source checks can't be read")
+    return kept
 
 
-def added_lines(start, side):
-    """[(path, line)] of every line `side` (a project folder) adds to a text file of `start`'s, in path order, both
-    read as they were before the checker added its probe (as_made)."""
-    if Path(start).resolve() == Path(side).resolve():
-        return []
-    before, after = as_made(start), as_made(side)
+def files_now(folder):
+    """{path: lines} of `folder`'s text files as they are now (a test's folder; never a copy with its probe in)."""
+    return {path: _lines(full) for path, full in text_files(folder).items()}
+
+
+def added_lines(before, after):
+    """[(path, line)] of every line `after` ({path: lines}) adds to a text file of `before`'s, in path order."""
     found = []
     for path in sorted(after):
         old, new = before.get(path, []), after[path]
@@ -79,7 +128,8 @@ def added_lines(start, side):
 
 
 def check(pattern, start, side):
-    """(passed, detail) of a source_absent check of `side` against the task's `start` (project folders)."""
+    """(passed, detail) of a source_absent check of `side` against the task's `start` ({path: lines} each: committed,
+    remembered or, in a test, files_now)."""
     hits = [(path, line) for path, line in added_lines(start, side) if re.search(pattern, line)]
     if not hits:
         return True, "no added line matches"
