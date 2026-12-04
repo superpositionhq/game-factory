@@ -52,7 +52,7 @@ Words used here:
   `{"describe": ..., "measure": ..., "expect": {"op": ..., "value": ...}}`: a measure of the same play (one a play
   samples, never an asset, files, seen or trace measure) meeting a literal. When it reads nothing or misses its
   expect, the check reads nothing and fails "not established: <describe>", never a pass. Use it when the play can miss
-  the situation the check is about (the target never came into view, the store never ran low), so a play that never
+  the situation the check is about (the target never came into view, the timer never ran low), so a play that never
   set it up does not read as the game's failure or, worse, as a pass of a "must not happen" check.
 
 ### 1.1 Plays
@@ -1297,7 +1297,7 @@ the UI keeps up with the world ("the screen shows how many fighters each side ha
 ### 2.23 `aim`: the crosshair's line of sight against the weapons (Lab game grader 1.51.0)
 
 ```json
-{"probe": "aim", "field": "in_arc", "guns": {"class": "GunWagon"}, "target": {"class": "GunTower"},
+{"probe": "aim", "field": "in_arc", "guns": {"class": "Turret"}, "target": {"class": "Drone"},
  "window": [4, 30], "agg": "max"}
 ```
 
@@ -1314,6 +1314,6 @@ of the play against the weapons `guns` selects (each one's place and heading, it
 - `on_target`: a target stands on the line of sight within `reach` of one of the guns.
 
 Defaults: `beam` 35, `clear` 50, `reach` [800, 9000], `rise` 10, `hit` 300. `block` (optional): actors the line of
-sight must not pass through on its way to the target (the player's own train), each taken as the box of its extents.
+sight must not pass through on its way to the target (the player's own vehicle), each taken as the box of its extents.
 A sample with no gun reads nothing. A `since` event on an aim measure that never comes reads "not established".
 
