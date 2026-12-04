@@ -301,7 +301,9 @@ Each task's `task.write` row in `tasks-workflow.jsonl` (the tasks branch) carrie
 On every task with a lead tag (an error; `--strength-bar warn` makes it a warning): one valid lead; a rubric with a
 penalty item that names a probe; widget text at most 25% of the positive weight unless `lead:hud`; at least one
 two-sided pair; a required `*_exercised` probe on every task play that holds an outcome probe; at least 2 whole-play
-invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note. On every task
+invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note; no probe that
+selects by a group, tag or name (a wildcard name by its longest plain part) the instruction never states and the start
+commit's files don't hold (rule 4 of section 5: a solution can't know to make it). On every task
 first written at or after `task_strength.SINCE` (its first `task.write` row in `tasks-workflow.jsonl`, else the first
 commit that added `Tasks/<name>.json` on the tasks branch): a lead tag. On a game whose
 every task has a lead tag: the mix rule, with the genre exception of section 1. The rest of this document is judged in the session.
