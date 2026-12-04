@@ -5,7 +5,8 @@ probe's {"t": 0, "seed": n} input row, sent first). A probe on such a play passe
 scope ("anywhere on the deck"); which rounds are tried stays hidden, as a hidden line hides its exact number.
 
 Where the rounds come from:
-- this checker (task-check.py, task-try.py) plays the writer's rounds, seeds 0 to 7 (WRITER_SEEDS), and holds the
+- this checker (task-check.py, task-try.py) plays the writer's rounds, seeds 0 to 7 (WRITER_SEEDS; task-check.py
+  --seeds plays another pool instead, such as 8-39, to see the reference pass rounds it wasn't tuned on), and holds the
   reference to passing at least SHARE of them (every one of 8) and the start to failing at least SHARE of them (every
   one of 8);
 - the Lab's VM check draws 20 seeds of its own the writer never sees, and holds the reference and the start to the same
@@ -31,6 +32,8 @@ MIN_ROUNDS, MAX_ROUNDS = 2, 20  # a play's `count`: the rounds a Lab grade plays
 MAX_VARY = 8  # named ranges in one play
 MAX_CHOICES = 20
 WRITER_SEEDS = tuple(range(8))
+SEEDS = WRITER_SEEDS  # the seeds this run plays: the writer's, or a fresh pool (task-check.py --seeds)
+MAX_SEEDS = 200  # a --seeds pool at most
 SHARE = 0.95  # the reference passes this share of the rounds, the start fails this share (here: all 8)
 REDRAWS = 2
 DIGITS = 4  # a drawn number's decimals: the same value in every engine's JSON (Unreal's are in cm)
@@ -197,6 +200,23 @@ def median(found):
     """The median of the measured values (None left out), or None: a relative line's anchor."""
     found = [v for v in found if v is not None]
     return statistics.median(found) if found else None
+
+
+def parse_seeds(text):
+    """The seeds `--seeds` names: a range "8-39", a list "8,9,40", or both ("0-7,100"). A fresh pool (seeds beyond the
+    writer's 0 to 7) shows whether the reference passes rounds it was not tuned on, as the Lab's own draws do."""
+    found = []
+    for part in str(text).split(","):
+        low, _, high = part.strip().partition("-")
+        if not low.isdigit() or (high and not high.isdigit()):
+            raise ValueError(f"--seeds takes ranges and seeds such as 8-39 or 8,9,40, not {text!r}")
+        lo, hi = int(low), int(high or low)
+        if hi < lo:
+            raise ValueError(f"--seeds range {part.strip()} runs backwards")
+        found += [s for s in range(lo, hi + 1) if s not in found]
+    if not 1 <= len(found) <= MAX_SEEDS:
+        raise ValueError(f"--seeds names 1 to {MAX_SEEDS} seeds, not {len(found)}")
+    return tuple(found)
 
 
 def said(passed, of):

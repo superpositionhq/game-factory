@@ -385,7 +385,7 @@ class Side:
         no probe file drawn again with a derived seed, at most task_rounds.REDRAWS times (the last one kept)."""
         if play["name"] not in self.rounds:
             found = []
-            for seed in task_rounds.WRITER_SEEDS:
+            for seed in task_rounds.SEEDS:
                 for attempt in range(task_rounds.REDRAWS + 1):
                     drawn = seed if attempt == 0 else task_rounds.redraw(seed, attempt)
                     values = task_rounds.values(play["rounds"]["vary"], drawn)
