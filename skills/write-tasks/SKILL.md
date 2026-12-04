@@ -790,6 +790,8 @@ fixes".
 
 ### Scene composition checks
 
+For a new scene task, use at least two scene composition checks. Keep any look judge at or below a fifth of the outcome weight; the scene measures carry the rest.
+
 A task about how a place is built (`lead:scene`: layout, placement, framing, sight lines, spacing, light) is graded
 by the scene composition measures, never by the HUD: `frame` (in the shot, how big, how centred, how hidden),
 `sight` (one place can see another), `clearance` (how far apart two sets stand; below 0 sunk in), `overlap` (nothing
