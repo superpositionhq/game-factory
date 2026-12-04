@@ -1657,6 +1657,11 @@ def task_semantic_errors(t):
                 errs.append(f'check {n}: a before/after judge needs a seed')
             if k == 'judge' and c.get('reference') and not ref:
                 errs.append(f'check {n}: a reference judge needs seed.reference')
+            if k == 'source_absent':
+                try:
+                    re.compile(c.get('pattern') or '')
+                except re.error as e:
+                    errs.append(f"check {n}: {c.get('pattern')!r} isn't a regular expression ({e})")
             if n in seen:
                 errs.append(f'check {n} is named twice')
             missing = [x for x in (c.get('needs') or []) if x not in seen]

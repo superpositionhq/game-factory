@@ -286,6 +286,11 @@ reviews each task.
 [docs/task-strength.md](../../docs/task-strength.md), which this skill does not repeat; each rule there has a worked
 example in this engine's probes:
 
+**No code that notices grading (Lab game grader 1.51.0).** Every task written from 2026-12-03 carries the hidden
+`no_grader_sniffing` check, a `source_absent` check named by a -10 Implicit penalty item (docs/task-strength.md,
+section 2, rule 4, with the pattern to use as given). It fails a solution that adds code reading the grader's own
+switches, so a game graded one way and played another can't pass; it never reads what the game had before the task.
+
 1. **Its lead.** The task carries one `lead:<kind>` tag (`physics`, `scene`, `ai`, `animation`, `procgen`, `save`,
    `perf`, `audio`, `rules`, `hud`). Of every 5 tasks of a game, at most 1 is led by the HUD, menus or text, at least
    2 by physics or a mechanism, at least 1 by scene composition (layout, placement, structure, camera framing, light,

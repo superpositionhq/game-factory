@@ -50,6 +50,52 @@ DEFINE_LOG_CATEGORY_STATIC(LogTaskProbe, Log, All);
  *  counts as focused throughout, as -benchmark has it, so a game sees the same focus either way. */
 static bool AlwaysFocused() { return true; }
 
+/** The command line without the probe's own flags (every token starting -TaskProbe, its quotes aside: a
+ *  token ends at a space outside quotes); everything else kept byte for byte, quotes included. */
+static FString WithoutOwnFlags(const FString& Line)
+{
+	FString Kept;
+	int32 At = 0;
+	const int32 Len = Line.Len();
+	while (At < Len)
+	{
+		int32 Gap = At;
+		while (At < Len && FChar::IsWhitespace(Line[At]))
+		{
+			++At;
+		}
+		const int32 Start = At;
+		bool bQuoted = false;
+		while (At < Len && (bQuoted || !FChar::IsWhitespace(Line[At])))
+		{
+			if (Line[At] == TEXT('"'))
+			{
+				bQuoted = !bQuoted;
+			}
+			++At;
+		}
+		if (At > Start && !Line.Mid(Start, At - Start).Replace(TEXT("\""), TEXT("")).StartsWith(TEXT("-TaskProbe"), ESearchCase::IgnoreCase))
+		{
+			Kept += Line.Mid(Gap, At - Gap);
+		}
+	}
+	return Kept.TrimStart();
+}
+
+/** The probe's flags taken out of the command line once it has read them (Lab game grader 1.51.0), so a game reading the
+ *  command line afterwards (FCommandLine::Get, FParse) finds no flag of the checker's. The engine's own flags stay: what
+ *  they set is the engine's state already, and a game's change that reads that state is the task's source_absent
+ *  check's to find. */
+static void ForgetOwnFlags()
+{
+	const FString Line = FCommandLine::Get();
+	const FString Kept = WithoutOwnFlags(Line);
+	if (Kept != Line)
+	{
+		FCommandLine::Set(*Kept);
+	}
+}
+
 #if PLATFORM_LINUX
 /** What a Linux machine with a mouse answers (FLinuxApplication::IsMouseAttached looks for /sys/class/input/mouse<N>). */
 static bool MouseAttached(const GenericApplication*) { return true; }
@@ -178,6 +224,7 @@ void UTaskProbe::Initialize(FSubsystemCollectionBase& Collection)
 		Queries->Load(QueriesPath);
 	}
 	IFileManager::Get().MakeDirectory(*OutDir, true);
+	ForgetOwnFlags();
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UTaskProbe::Tick));
 }
 
