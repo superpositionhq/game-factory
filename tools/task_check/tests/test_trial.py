@@ -217,5 +217,30 @@ class LongEnough(unittest.TestCase):
         self.assertNotIn("25-minute guide", trial.line(result))
 
 
+class CodexHome(unittest.TestCase):
+    def setUp(self):
+        patched = mock.patch.dict(os.environ)
+        patched.start()
+        self.addCleanup(patched.stop)
+        os.environ.pop("CODEX_HOME", None)
+
+    def test_a_skill_nested_deeper_in_a_skills_folder_is_turned_off_too(self):
+        """Codex finds a SKILL.md at any depth: a backup folder of old copies must not reach the agent under test."""
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home, folder = Path(tmp) / "user", Path(tmp) / "run1" / "game.codex-home"
+            for name in (".codex/auth.json", ".agents/skills/backup/2026-11-01/one/SKILL.md",
+                         ".codex/skills/two/SKILL.md"):
+                (home / name).parent.mkdir(parents=True, exist_ok=True)
+                (home / name).write_text('{"token": "a"}' if name.endswith("auth.json") else "x")
+            trial.clean_codex_home(folder, home)
+            config = tomllib.loads((folder / "config.toml").read_text(encoding="utf-8"))
+            self.assertIn({"path": os.path.realpath(home / ".agents" / "skills" / "backup" / "2026-11-01" / "one"
+                                                    / "SKILL.md"), "enabled": False}, config["skills"]["config"])
+            self.assertEqual(len(config["skills"]["config"]), 2)
+            trial.put_login_back(folder, home)
+
+
 if __name__ == "__main__":
     unittest.main()
