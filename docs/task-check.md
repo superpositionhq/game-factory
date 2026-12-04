@@ -34,6 +34,11 @@ VALID   <game>-corr-<slug>
 INVALID <game>-fix-<slug>: start already passes every required probe
 ```
 
+`--seeds 8-39` (a range or a list such as `8,9,40`, at most 200 seeds) plays every play with rounds on that pool of
+seeds instead of the writer's 0 to 7: a fresh pool shows whether the reference passes rounds it was not tuned on, as the
+Lab's own draws will. The pass rule is the same (the reference passes 95 % of the rounds, the start fails 95 %), and each
+probe's detail says how many passed.
+
 Options: `--keep` keeps the built copies (to look at a build or rerun a play by hand), `--out DIR` puts the results
 elsewhere, `--scratch DIR` puts the copies elsewhere, `--direct` runs Unreal without the machine's job slots,
 `--timeout S` (the editor pass, default 1800) and `--build-timeout S` (default 3600).
