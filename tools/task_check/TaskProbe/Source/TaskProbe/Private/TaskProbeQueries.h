@@ -441,6 +441,7 @@ private:
 		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
 		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
 		TArray<TaskProbe::FContactBody> ContactBodies;  // contact: each a actor read, in the order first read
+		TMap<FObjectKey, FVector> TrackWas;  // track: where each component a followed actor touched was, the tick before
 	};
 
 	void Hook(UWorld* World);

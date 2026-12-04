@@ -1459,7 +1459,7 @@ play. `reduce` is `free_fall` (largest airborne acceleration error as a share of
 passive mechanical energy rise per unit mass), `still_after` (largest displacement after the last disturbance plus
 `settle` seconds), or `jitter` (count of sustained alternating second differences above `noise`). `of` combines
 bodies with `max` (default), `min`, or `mean`; `window` limits the evidence time. `settle` defaults to 1 second.
-A disturbance means a scripted input or a change in contact count. Three valid ticks are needed to read a body;
+A disturbance means a scripted input or a change in contact count. A frame is airborne (free_fall) when the body touches nothing but other followed bodies that are themselves airborne, the play sends no input and it moves: select every body that flies together (a stack thrown as one), and a body lying still is never in flight. energy_gain starts again after a push (the body touches something that moved that tick: a second body landing on it, a car it rides). Three valid ticks are needed to read a body;
 free fall needs an airborne run of at least five ticks. A short or malformed selected body's track is not measured.
 
 The plugin records tick time, position, velocity, nearby contact count, input activity, angular velocity and mass.
@@ -1517,11 +1517,12 @@ a projectile spawned later is read from then on) against `b`: the bodies another
 `{"static":true}` for every collision the physics does not move. A body's shape is its simple collision (boxes, spheres, capsules; a convex hull by its box) as the game made it,
 read even when the game turned its collision off; a body with no collision at all is read by its drawn bounds. `field`:
 
-- `depth` (cm): the deepest penetration into a `b` shape held 3 ticks in a row. A tick's depth of 2 cm or less, or 2 % of
-  the body's smallest extent, reads as 0 (an engine's resting overlap), so a line such as `<= 2`
+- `depth` (cm): the deepest penetration into a `b` shape held for 0.25 s. A tick's depth of 2 cm or less, or 2 % of
+  the body's smallest extent, reads as 0 (an engine's resting overlap, or a landing the engine pushes back out within a few ticks), so a line such as `<= 2`
   fails only a real sink.
-- `tunnel` (ticks): how often a body passed through `b` between ticks (swept from the last tick it touched no `b`,
-  after at most 2 ticks of touch, to the next tick it touches none). A bounce off `b` crosses nothing. Use `<= 0`.
+- `tunnel` (ticks): how often a body passed through `b` between ticks (the path of its centre from the last tick it
+  touched no `b`, after at most 2 ticks of touch, to the next tick it touches none). A bounce off `b` and a body
+  tumbling beside a surface cross nothing. Use `<= 0`.
 - `gap_at` (cm): the smallest distance to `b`, less one tick's travel, around the moment its `since` event first holds
   (from 0.25 s before the sample before it to it). A hit counted only on contact reads 0; damage dealt from 3 m off reads
   about 300 less a tick's travel. It needs `since` (an event as a measure's `since` takes) and `b` a select, and no

@@ -63,5 +63,15 @@ class Contacts(unittest.TestCase):
         self.assertEqual(contacts.depth(resting), 0.0)
 
 
+class LandingIsNoSink(unittest.TestCase):
+    def test_a_penetration_must_hold_a_quarter_second(self):
+        def track(depth, rate, ticks):
+            return contacts.frames([[i / rate, depth if i in ticks else 0.0, 0.5, None, 0, 0] for i in range(rate * 2)],
+                                   1.0)
+        self.assertEqual(contacts.depth(track(0.05, 30, range(10, 13))), 0.0)  # a landing, pushed out in 3 ticks
+        self.assertEqual(contacts.depth(track(0.05, 50, range(10, 15))), 0.0)
+        self.assertAlmostEqual(contacts.depth(track(0.1, 30, range(10, 60))), 0.1)  # sunk for good
+
+
 if __name__ == "__main__":
     unittest.main()
