@@ -84,10 +84,11 @@ def same(a, b):
 
 
 def passes(value, op, limit):
+    equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
     if op in ("==", "!="):
-        equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
         return equal if op == "==" else not equal
-    return {">": value > limit, ">=": value >= limit, "<": value < limit, "<=": value <= limit}[op]
+    # a value at its limit holds >= and <= whatever a float's last bit says (the Lab's game grader 1.50.5)
+    return {">": value > limit, ">=": value >= limit or equal, "<": value < limit, "<=": value <= limit or equal}[op]
 
 
 def make_threshold(check, start_value, fix_value):
