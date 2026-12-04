@@ -195,6 +195,7 @@ private:
 	FString OutDir;
 	double Seconds = 20.0;
 	double Every = 0.5;  // -TaskProbeEvery: the sample interval of the track, the camera and the measures
+	int64 RoundSeed = -1;  // a round's seed (its inputs' {"t": 0, "seed": n} row; tools/task_rounds.py); -1: none
 	int32 Shots = 4;
 	int32 ShotsTaken = 0;
 	double Elapsed = 0.0;

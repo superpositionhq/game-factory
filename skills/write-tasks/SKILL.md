@@ -1426,3 +1426,29 @@ valid as the rules change.
   ]
 }
 ```
+
+## Hidden seeded rounds (optional)
+
+When the instruction states a behaviour over a range (a crate dropped anywhere on the deck stays where it lands; a
+ball launched from any of the three lanes reaches the goal), check it on many instances, not one. A check of one fixed
+layout can be passed by a game that handles that layout alone; rounds can't.
+
+```json
+{"name": "drop_anywhere", "seconds": 6, "every": 0.1,
+ "rounds": {"count": 8, "vary": {"x": [-550, 550], "y": [-250, 250]}},
+ "inputs": [{"t": 1, "pin": {"tag": "Crate"}, "hold": 0.2, "at": {"xyz": ["$x", "$y", 200]}}]}
+```
+
+- `vary` names 1 to 8 ranges, `[low, high]` or an object of `choices`; an input value names one as `"$name"` (a point's
+  coordinate, a teleport's place or yaw, an offset, a damage, a set's value). Each round is its own launch with its
+  own values, and the game's global random seeded for it ([docs/task-probes.md](../../docs/task-probes.md), 1.1).
+- task-check plays seeds 0 to 7 and needs the reference to pass every one and the start to fail every one. A
+  solution's grade (the Lab's, and this checker's grade of a task try's run or of `task-check.py --as-solution`)
+  passes a rounds check when 80 % of its rounds pass; a reference is held to 95 % (every one of 8 here). The Lab
+  plays rounds of its own that you never see, and a grade draws new ones every run. So write the reference so it works
+  for every value in the range, as a player would see it work; never for the eight rounds you see here.
+- Keep each range inside what the instruction states: the deck's extent, not the sky; the lanes the game has. A range
+  wider than the instruction's words fails a correct solution, which makes the task unfair.
+- The instruction still states the behaviour, never the ranges, the seeds or the line.
+- A rounds play belongs to one or more probes alone: no judge plays it, it takes no `after`, `continues` or saves,
+  and no play runs after it or continues it. Give a `seen` or an `asset` check a play without rounds.

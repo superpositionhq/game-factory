@@ -443,7 +443,15 @@
       "properties": {
         "xyz": {
           "items": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -1632,10 +1640,18 @@
       "description": "`damage` points dealt through the engine's own damage call (UGameplayStatics::ApplyPointDamage, which calls the\nactor's TakeDamage and its OnTakeAnyDamage and OnTakePointDamage events) to the actor `to` selects nearest to the\nplayer pawn (`{\"player\": true}`: the pawn), struck from the actor `from` selects nearest to it (default: the pawn,\nor, when the pawn is struck, the nearest other pawn), whose controller is the instigator. For a game that takes\ndamage through the engine (a game with its own hit function is staged by its own controls and `pin`). What the\ntarget's TakeDamage returned is its `damage_taken`: in a game made under the factories' contract, where TakeDamage\nreturns the damage actually applied, the read for what a hit did; in an older game a convention of its override,\nnever a check's only read (read a start-named `prop:` there). No target is a miss the play reports.",
       "properties": {
         "damage": {
-          "exclusiveMinimum": 0,
-          "maximum": 1000000,
-          "title": "Damage",
-          "type": "number"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1000000,
+              "type": "number"
+            },
+            {
+              "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            }
+          ],
+          "title": "Damage"
         },
         "from": {
           "anyOf": [
@@ -4294,7 +4310,15 @@
         },
         "offset": {
           "items": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -5683,6 +5707,17 @@
           "minimum": 5,
           "title": "Seconds",
           "type": "integer"
+        },
+        "rounds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -5718,7 +5753,15 @@
         },
         "teleport": {
           "items": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -5726,11 +5769,19 @@
           "type": "array"
         },
         "yaw": {
+          "anyOf": [
+            {
+              "maximum": 360,
+              "minimum": -360,
+              "type": "number"
+            },
+            {
+              "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+              "type": "string"
+            }
+          ],
           "default": 0.0,
-          "maximum": 360,
-          "minimum": -360,
-          "title": "Yaw",
-          "type": "number"
+          "title": "Yaw"
         }
       },
       "required": [
@@ -5788,7 +5839,15 @@
         },
         "offset": {
           "items": {
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^\\x24[a-z][a-z0-9_]{0,31}$",
+                "type": "string"
+              }
+            ]
           },
           "maxItems": 3,
           "minItems": 3,
@@ -6769,6 +6828,78 @@
         "point"
       ],
       "title": "PointAt",
+      "type": "object"
+    },
+    "Rounds": {
+      "additionalProperties": false,
+      "description": "(1.53.0) Hidden seeded rounds (rounds.py): the play is played once per round, from a fresh launch, each with its\nown values of the `vary` ranges, which its inputs name as \"$name\" ([low, high]: a number drawn evenly; choices: one\nof them), and with the game's global random seeded with the round's seed. `count`: the rounds a grade plays. A probe\non the play passes when a hidden share of its rounds pass; which seeds a grade draws is never shown to the agent.\nThe writer's own check plays seeds 0 to 7, the Lab's VM check a proof pool of its own.",
+      "properties": {
+        "count": {
+          "maximum": 20,
+          "minimum": 2,
+          "title": "Count",
+          "type": "integer"
+        },
+        "vary": {
+          "maxProperties": 8,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "$ref": "#/$defs/Choices"
+                }
+              ]
+            }
+          },
+          "title": "Vary",
+          "type": "object"
+        }
+      },
+      "required": [
+        "count",
+        "vary"
+      ],
+      "title": "Rounds",
+      "type": "object"
+    },
+    "Choices": {
+      "additionalProperties": false,
+      "description": "A round's value picked from these, evenly (a lane, a level, a mode).",
+      "properties": {
+        "choices": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "maxLength": 120,
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Choices",
+          "type": "array"
+        }
+      },
+      "required": [
+        "choices"
+      ],
+      "title": "Choices",
       "type": "object"
     }
   },
