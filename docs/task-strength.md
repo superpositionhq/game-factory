@@ -14,8 +14,10 @@ check harder comes with its fairness counterweight (section 5), and both are par
 
 **Which tasks.** A task written under this document carries exactly one `lead:<kind>` tag (section 1). The validator
 holds every task with a lead tag to sections 1 to 4 and a game whose every task has one to the mix rule
-(`tools/task_strength.py`). A task without a lead tag, every task written before 2026-12-03, is not touched by these
-rules: never add a lead tag to a shipped or returned task, and never change one to meet them.
+(`tools/task_strength.py`). A task first written from 2026-12-04 06:00 UTC on (its first `task.write` row in
+`tasks-workflow.jsonl`, else the first commit that added it on the tasks branch) must carry one. A task without a lead
+tag first written earlier is not touched by these rules: never add a lead tag to a shipped or returned task, and never
+change one to meet them.
 
 ## 1. The task mix
 
@@ -271,7 +273,9 @@ Each task's `task.write` row in `tasks-workflow.jsonl` (the tasks branch) carrie
 On every task with a lead tag (an error; `--strength-bar warn` makes it a warning): one valid lead; a rubric with a
 penalty item that names a probe; widget text at most 25% of the positive weight unless `lead:hud`; at least one
 two-sided pair; a required `*_exercised` probe on every task play that holds an outcome probe; at least 2 whole-play
-invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note. On a game whose
+invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note. On every task
+first written at or after `task_strength.SINCE` (its first `task.write` row in `tasks-workflow.jsonl`, else the first
+commit that added `Tasks/<name>.json` on the tasks branch): a lead tag. On a game whose
 every task has a lead tag: the mix rule, with the genre exception of section 1. The rest of this document is judged in the session.
 
 A game started before these rules (its `workflow.jsonl`'s first row before `task_strength.SINCE`, 2026-12-04 06:00

@@ -2,7 +2,7 @@
     python -m unittest discover -s tools/tests -p "test_task_strength.py" -v
 The same file in game-factory, godot-game-factory and unity-game-factory."""
 
-import copy, importlib.util, json, os, re, sys, unittest
+import copy, importlib.util, json, os, re, shutil, subprocess, sys, tempfile, unittest, unittest.mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(TOOLS)
@@ -172,6 +172,26 @@ class Rules(unittest.TestCase):
         t['tags'] = t['tags'] + ['genre:chess']
         self.assertTrue(any('genre' in e for e in ts.errors(t)))
 
+    def test_first_written_from_the_row_else_the_commit(self):
+        rows = [{'op': 'task.write', 'target': 'Tasks/a.json', 'time': '2026-12-05T10:00:00Z'},
+                {'op': 'task.write', 'target': 'Tasks/a.json', 'time': '2026-12-04T09:00:00+02:00'},
+                {'op': 'task.open', 'target': 'Tasks/b.json', 'time': '2026-12-01T00:00:00Z'},
+                {'op': 'task.write', 'target': 'Tasks/c.json'}, 'not a row']
+        added = '@2026-12-06T00:00:00-05:00\n\nTasks/b.json\nTasks/a.json\n@2026-11-30T00:00:00Z\n\nTasks/b.json\n'
+        found = ts.first_written(rows, added)
+        self.assertEqual(found['a'].isoformat(), '2026-12-04T09:00:00+02:00')   # the earliest row, not the commit
+        self.assertEqual(found['b'].isoformat(), '2026-11-30T00:00:00+00:00')   # no task.write row: the first commit
+        self.assertNotIn('c', found)                                              # no time and no commit
+        self.assertEqual(ts.first_written([], ''), {})
+
+    def test_a_new_task_carries_a_lead(self):
+        after, before = ts.SINCE, ts.SINCE.replace(year=2025)
+        written = {'new': after, 'led': after, 'old': before, 'bad': after}
+        leads = {'new': '', 'led': 'physics', 'old': '', 'bad': None, 'unknown': ''}
+        found = ts.lead_missing(leads, written)
+        self.assertEqual([n for n, _ in found], ['new'])
+        self.assertIn('lead:', found[0][1])
+
     def test_second_solution_note(self):
         rows = [{'op': 'task.write', 'target': 'Tasks/a.json', 'params': {'second_solution': 'joints that break'}},
                 {'op': 'task.write', 'target': 'Tasks/b.json', 'params': {}}]
@@ -209,6 +229,49 @@ class Validator(unittest.TestCase):
             self.assertGreater(self.report(t, None).count('error'), 0)
         finally:
             vg.OPTS['started'] = old
+
+    def test_a_new_task_without_a_lead_on_the_tasks_branch(self):
+        repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, repo, True)
+
+        def commit(name, when):
+            os.makedirs(os.path.join(repo, 'Tasks'), exist_ok=True)
+            with open(os.path.join(repo, 'Tasks', name + '.json'), 'w', encoding='utf-8') as f:
+                json.dump({'name': name, 'tags': ['long-thread']}, f)
+            env = dict(os.environ, GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+            for args in (('add', 'Tasks'), ('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', name)):
+                subprocess.run(['git', '-C', repo, *args], check=True, env=env, capture_output=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'tasks', repo], check=True, capture_output=True)
+        commit('old', '2026-11-20T10:00:00Z')
+        commit('new', '2026-12-04T06:00:00Z')  # the boundary itself requires a lead
+        commit('noted', '2026-12-05T11:00:00Z')
+        rows = [{'op': 'task.write', 'target': 'Tasks/noted.json', 'time': '2026-12-01T00:00:00Z'}]
+        written = vg.tasks_first_written(repo, 'tasks', rows)
+        self.assertEqual(sorted(written), ['new', 'noted', 'old'])
+        found = ts.lead_missing({'old': '', 'new': '', 'noted': ''}, written)
+        self.assertEqual([n for n, _ in found], ['new'])   # 'noted' was first written, by its row, before SINCE
+        with open(os.path.join(repo, 'tasks-workflow.jsonl'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps(rows[0]) + '\n')
+        subprocess.run(['git', '-C', repo, 'add', 'tasks-workflow.jsonl'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t',
+                        'commit', '-qm', 'Record the earlier writing'], check=True, capture_output=True)
+        # Read the committed workflow and git fallback through the real validator, including origin/tasks.
+        cases = [('2026-11-20T10:00:00Z', None, 'warning'), ('2026-12-05T10:00:00Z', None, 'error'),
+                 ('2026-11-20T10:00:00Z', 'reject', 'error'), ('2026-12-05T10:00:00Z', 'warn', 'warning')]
+        for ref in ('tasks', 'origin/tasks'):
+            if ref == 'origin/tasks':
+                subprocess.run(['git', '-C', repo, 'update-ref', 'refs/remotes/origin/tasks', 'tasks'],
+                               check=True, capture_output=True)
+                subprocess.run(['git', '-C', repo, 'checkout', '--detach'], check=True, capture_output=True)
+                subprocess.run(['git', '-C', repo, 'branch', '-D', 'tasks'], check=True, capture_output=True)
+            for start, bar, severity in cases:
+                with self.subTest(ref=ref, start=start, bar=bar), unittest.mock.patch.dict(
+                        vg.OPTS, started=ts.started([json.dumps({'time': start})]), strength_bar=bar):
+                    rep = vg.Report()
+                    vg.check_repo_tasks(rep, repo)
+                    findings = [(sev, m) for sev, _a, m in rep.items if 'carries no lead: tag' in m]
+                    self.assertEqual([sev for sev, _m in findings], [severity])
+                    self.assertIn(f'{ref}:Tasks/new.json:', findings[0][1])
 
     def test_errors_by_default_warnings_on_request(self):
         t = full_example()
