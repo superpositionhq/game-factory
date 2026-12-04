@@ -7,11 +7,16 @@ contacts, input). Each engine's plugin reads them in its own axes and units; `fr
 frames in metres with the up axis last (z), so the reducers are one code for every engine:
 
 - free_fall: the largest error, as a share of g, of the body's vertical acceleration from -g over its airborne frames
-  (no contact, no input) in runs of AIRBORNE or more, the first and last EDGE frames of each run left out (a contact's
-  start and end). 0 for a body never airborne. A canned fall at constant speed, or one damped to a crawl, reads near 1.
+  in runs of AIRBORNE or more, the first and last EDGE frames of each run left out (a contact's start and end). A frame
+  is airborne when the body is unsupported, the play sends no input and its place changes (faster than STILL_SPEED). Unsupported:
+  it touches no collision but the other bodies the measure follows, and none of those touches any either (a stack of
+  followed bodies flying together is airborne, one riding a car or lying on the floor is not); a frame of the plugin's
+  first form (without that column) is unsupported when it touches nothing. 0 for a body never airborne. A canned fall at
+  constant speed, or one damped to a crawl, reads near 1; a body with no collision lying still is never airborne.
 - energy_gain: the largest rise of mechanical energy per kg (J/kg: m^2/s^2) between a frame and a later one with no
-  input between them. A passive body never gains energy; a scripted bounce that keeps its height reads above 0. A rise
-  smaller than RISE_FLOOR of what the body ever had is the engine's own noise and reads 0.
+  input and no push between them (pushed: it touches something that moved that tick, such as a second body landing on
+  it or a car it rides). A passive body never gains energy; a scripted bounce that keeps its height reads above 0. A
+  rise smaller than RISE_FLOOR of what the body ever had is the engine's own noise and reads 0.
 - still_after: the largest distance (m) the body moves from where it is `settle` seconds after its last disturbance (the
   last frame with input or a change in its contact count) to the play's end; a move that returns within RECOVER frames
   is excused (a solver's one-frame slip). A body that creeps or drifts reads above 0; inf when it never settled within
@@ -30,12 +35,15 @@ RECOVER = 3  # frames within which a move that comes back is excused (still_afte
 RISE_FLOOR = 0.01  # a rise of energy under this share of the most the body had is the engine's noise (energy_gain)
 STILL_NOISE = 0.002  # m: a move this small is no move (still_after's return)
 SHAKE = 4  # second differences in a row, each reversing the one before, that are shaking (jitter)
+STILL_SPEED = 0.05  # m/s: a body slower than this isn't in flight (free_fall)
 
 
 def frames(rows, up, scale):
-    """[{t, pos, vel, contacts, input}] of one body's raw frames `rows` ([t, x, y, z, vx, vy, vz, contacts, input], in
-    the engine's own axes and units), in metres with the up axis last: `up` is the index (0, 1, 2) of the engine's up
-    axis, `scale` the metres in one of its units (Unreal 0.01, Godot and Unity 1). Any malformed row makes the whole body unreadable."""
+    """[{t, pos, vel, contacts, input, supported, pushed}] of one body's raw frames `rows` ([t, x, y, z, vx, vy, vz,
+    contacts, input, wx, wy, wz, mass, supported, pushed], in the engine's own axes and units; a row of the plugin's first
+    form ends at mass), in metres with the up axis last: `up` is the index (0, 1, 2) of the engine's up axis, `scale` the
+    metres in one of its units (Unreal 0.01, Godot and Unity 1). A first-form row is supported when it touches anything
+    and never pushed. Any malformed row makes the whole body unreadable."""
     out = []
     for row in rows:
         if not isinstance(row, list) or len(row) < 9 or not all(
@@ -45,17 +53,36 @@ def frames(rows, up, scale):
         order = [i for i in range(3) if i != up] + [up]
         pos = [row[1 + i] * scale for i in order]
         vel = [row[4 + i] * scale for i in order]
-        out.append({"t": float(row[0]), "pos": pos, "vel": vel, "contacts": int(row[7]), "input": bool(row[8])})
+        later = row[13:15] if len(row) >= 15 else None
+        if later is not None and any(v not in (0, 1) or isinstance(v, bool) for v in later):
+            return []
+        out.append({"t": float(row[0]), "pos": pos, "vel": vel, "contacts": int(row[7]), "input": bool(row[8]),
+                    "supported": bool(later[0]) if later is not None else int(row[7]) > 0,
+                    "pushed": bool(later[1]) if later is not None else False})
     out.sort(key=lambda f: f["t"])
     if any(a["t"] >= b["t"] for a, b in zip(out, out[1:])):
         return []
     return out
 
 
+def _supported(row):
+    return row["supported"] if "supported" in row else row["contacts"] > 0
+
+
+def _moving(track, i):
+    """Whether the body moves at frame i: its place changes faster than STILL_SPEED to the next frame or from the one
+    before (a body moved by script reports no velocity of its own)."""
+    for j, k in ((i, i + 1), (i - 1, i)):
+        if 0 <= j and k < len(track) and track[k]["t"] > track[j]["t"]:
+            if math.dist(track[j]["pos"], track[k]["pos"]) / (track[k]["t"] - track[j]["t"]) > STILL_SPEED:
+                return True
+    return False
+
+
 def _airborne_runs(track):
     run = []
-    for row in track:
-        if row["contacts"] == 0 and not row["input"]:
+    for i, row in enumerate(track):
+        if not _supported(row) and not row["input"] and _moving(track, i):
             run.append(row)
             continue
         if len(run) >= AIRBORNE:
@@ -86,14 +113,14 @@ def energy(row, g):
 
 
 def energy_gain(track, g):
-    """The largest rise of energy per kg between a frame and a later one with no input between them, under the
-    engine's noise read as 0."""
+    """The largest rise of energy per kg between a frame and a later one with no input and no push between them, under
+    the engine's noise read as 0."""
     worst, low, most = 0.0, None, 0.0
     if not track:
         return 0.0
     base = min(energy(r, g) for r in track)
     for row in track:
-        if row["input"]:
+        if row["input"] or row.get("pushed"):
             low = None
             continue
         e = energy(row, g) - base

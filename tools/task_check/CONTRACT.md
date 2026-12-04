@@ -11,7 +11,7 @@ play. `reduce` is `free_fall` (largest airborne acceleration error as a share of
 passive mechanical energy rise per unit mass), `still_after` (largest displacement after the last disturbance plus
 `settle` seconds), or `jitter` (count of sustained alternating second differences above `noise`). `of` combines
 bodies with `max` (default), `min`, or `mean`; `window` limits the evidence time. `settle` defaults to 1 second.
-A disturbance means a scripted input or a change in contact count. Three valid ticks are needed to read a body;
+A disturbance means a scripted input or a change in contact count. A frame is airborne (free_fall) when the body touches nothing but other followed bodies that are themselves airborne, the play sends no input and it moves: select every body that flies together (a stack thrown as one), and a body lying still is never in flight. energy_gain starts again after a push (the body touches something that moved that tick: a second body landing on it, a car it rides). Three valid ticks are needed to read a body;
 free fall needs an airborne run of at least five ticks. A short or malformed selected body's track is not measured.
 
 The plugin records tick time, position, velocity, nearby contact count, input activity, angular velocity and mass.

@@ -414,6 +414,7 @@ private:
 		bool bTrackFound = false;  // track: its actors were found (at the first tick its select matched any)
 		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
 		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
+		TMap<FObjectKey, FVector> TrackWas;  // track: where each component a followed actor touched was, the tick before
 	};
 
 	void Hook(UWorld* World);
