@@ -50,6 +50,52 @@ DEFINE_LOG_CATEGORY_STATIC(LogTaskProbe, Log, All);
  *  counts as focused throughout, as -benchmark has it, so a game sees the same focus either way. */
 static bool AlwaysFocused() { return true; }
 
+/** The command line without the probe's own flags (every token starting -TaskProbe, its quotes aside: a
+ *  token ends at a space outside quotes); everything else kept byte for byte, quotes included. */
+static FString WithoutOwnFlags(const FString& Line)
+{
+	FString Kept;
+	int32 At = 0;
+	const int32 Len = Line.Len();
+	while (At < Len)
+	{
+		int32 Gap = At;
+		while (At < Len && FChar::IsWhitespace(Line[At]))
+		{
+			++At;
+		}
+		const int32 Start = At;
+		bool bQuoted = false;
+		while (At < Len && (bQuoted || !FChar::IsWhitespace(Line[At])))
+		{
+			if (Line[At] == TEXT('"'))
+			{
+				bQuoted = !bQuoted;
+			}
+			++At;
+		}
+		if (At > Start && !Line.Mid(Start, At - Start).Replace(TEXT("\""), TEXT("")).StartsWith(TEXT("-TaskProbe"), ESearchCase::IgnoreCase))
+		{
+			Kept += Line.Mid(Gap, At - Gap);
+		}
+	}
+	return Kept.TrimStart();
+}
+
+/** The probe's flags taken out of the command line once it has read them (the grader), so a game reading the
+ *  command line afterwards (FCommandLine::Get, FParse) finds no flag of the checker's. The engine's own flags stay: what
+ *  they set is the engine's state already, and a game's change that reads that state is the task's source_absent
+ *  check's to find. */
+static void ForgetOwnFlags()
+{
+	const FString Line = FCommandLine::Get();
+	const FString Kept = WithoutOwnFlags(Line);
+	if (Kept != Line)
+	{
+		FCommandLine::Set(*Kept);
+	}
+}
+
 #if PLATFORM_LINUX
 /** What a Linux machine with a mouse answers (FLinuxApplication::IsMouseAttached looks for /sys/class/input/mouse<N>). */
 static bool MouseAttached(const GenericApplication*) { return true; }
@@ -178,6 +224,7 @@ void UTaskProbe::Initialize(FSubsystemCollectionBase& Collection)
 		Queries->Load(QueriesPath);
 	}
 	IFileManager::Get().MakeDirectory(*OutDir, true);
+	ForgetOwnFlags();
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UTaskProbe::Tick));
 }
 
@@ -264,6 +311,17 @@ void UTaskProbe::LoadInputs(const FString& Path)
 		const TSharedPtr<FJsonObject>* Obj = nullptr;
 		if (!Row.IsValid() || !Row->TryGetObject(Obj))
 		{
+			continue;
+		}
+		double SeedValue = 0.0;
+		if ((*Obj)->TryGetNumberField(TEXT("seed"), SeedValue))
+		{
+			// a round of a play with hidden seeded rounds (tools/task_rounds.py): the game's global random (FMath::Rand,
+			// FMath::FRand, FMath::RandRange and the SRand stream) seeded with the round's seed here, as the game
+			// instance starts and before its first world begins play; the row sends nothing to the game
+			RoundSeed = static_cast<int64>(FMath::Clamp(SeedValue, 0.0, 2147483647.0));
+			FMath::RandInit(static_cast<int32>(RoundSeed));
+			FMath::SRandInit(static_cast<int32>(RoundSeed));
 			continue;
 		}
 		FScriptedKey K;
@@ -544,6 +602,18 @@ void UTaskProbe::HoldInPlace(UWorld* World, ELevelTick TickType, float DeltaSeco
 
 void UTaskProbe::SendInput(const FScriptedKey& K, UWorld* World, APlayerController* PC)
 {
+	bSentInput = true;
+	if (K.Kind == EScriptedKind::Key)
+	{
+		if (K.bPress)
+		{
+			HeldKeys.Add(K.Key);
+		}
+		else
+		{
+			HeldKeys.Remove(K.Key);
+		}
+	}
 	switch (K.Kind)
 	{
 	case EScriptedKind::Key:
@@ -1321,7 +1391,7 @@ void UTaskProbe::StartTouch(const FScriptedKey& K, UWorld* World)
 			FString Disabled;
 			if (S.bWidget && TaskProbe::DisabledButtonShown(World, S.Widget, Disabled))
 			{
-				// a button the game disabled: a finger on it does nothing, as a player's (Lab game grader 1.50.3: a touch
+				// a button the game disabled: a finger on it does nothing, as a player's (the grader: a touch
 				// that says `disabled` has landed on it; any other is a miss, as before)
 				Missed(K, Kind, Named(S), FString::Printf(TEXT("a button matches it (%s), shown but disabled: the touch does nothing"), *Disabled));
 				return;
@@ -1530,6 +1600,18 @@ bool UTaskProbe::Tick(float DeltaTime)
 		}
 	}
 	Touching.RemoveAll([](const FTouching& T) { return T.bFinished; });
+	if (Queries && Queries->Tracks())
+	{
+		// (game grader 1.52.0) a track's actors read this tick, with whether the play is acting on the game: a key held,
+		// an input sent this tick, a move or a touch under way, an actor held or pinned in place
+		const bool bInput = bSentInput || HeldKeys.Num() > 0 || Moving.Num() > 0 || Touching.Num() > 0 || HoldHandle.IsValid();
+		Queries->Track(World, PC, Elapsed, bInput);
+	}
+	if (Queries && Queries->Contacts())
+	{
+		Queries->Contact(World, PC, Elapsed);  // (game grader 1.53.0) a contact's actors read against its b this tick
+	}
+	bSentInput = false;
 
 	if (Elapsed >= NextTrack)
 	{
@@ -1608,6 +1690,10 @@ void UTaskProbe::Finish(const FString& Reason)
 	Out->SetNumberField(TEXT("seconds"), Elapsed);
 	Out->SetStringField(TEXT("map"), World ? World->GetMapName() : FString());
 	Out->SetNumberField(TEXT("inputs_sent"), InputsSent);
+	if (RoundSeed >= 0)
+	{
+		Out->SetNumberField(TEXT("seed"), static_cast<double>(RoundSeed));  // the round's seed, as seeded
+	}
 	// only the screenshots on disk, in the order asked for: a judge is never told of a picture that doesn't exist. A
 	// copy of a frame's capture is written now; a `shot` input's picture that isn't on disk is listed as an input that
 	// didn't land, an evenly spaced one's only logged

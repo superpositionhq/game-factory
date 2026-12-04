@@ -294,3 +294,30 @@ class Validator(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UnstatedSelects(unittest.TestCase):
+    """A probe that selects by a group, tag or name the instruction never states and the start doesn't have can't be
+    met by a solution that never heard of it (a pilot of 2026-12-04: its checks selected a group named only in the
+    writer's reference, and a correct build scored 0.105)."""
+
+    TASK = {'instruction': 'The truck carries three loose crates, in the group cargo.',
+            'milestones': [{'name': 'done', 'checks': [
+                {'kind': 'probe', 'name': 'stack_thrown', 'measure': {'probe': 'objects', 'select': {
+                    'tag': 'loose_crates'}, 'field': 'count'}},
+                {'kind': 'probe', 'name': 'never_sink', 'measure': {'probe': 'contact', 'a': {'tag': 'cargo'},
+                                                                     'b': {'name': 'Platform*'}, 'field': 'depth'}}]}]}
+
+    def test_a_group_only_the_reference_has_is_refused(self):
+        self.assertEqual(ts.unstated_selects(self.TASK, lambda w: False), [('stack_thrown', 'tag', 'loose_crates'),
+                                                                     ('never_sink', 'name', 'Platform')])
+
+    def test_a_name_the_start_already_has_or_the_instruction_states_is_fine(self):
+        self.assertEqual(ts.unstated_selects(self.TASK, lambda w: w == 'Platform'),
+                         [('stack_thrown', 'tag', 'loose_crates')])
+
+    def test_only_a_task_with_a_lead_is_held_to_it(self):
+        self.assertEqual(ts.errors(self.TASK, lambda w: False), [])
+        led = dict(self.TASK, tags=['lead:physics', 'genre:action-combat'])
+        self.assertTrue(any('loose_crates' in e for e in ts.errors(led, lambda w: False)))
+        self.assertFalse(any('loose_crates' in e for e in ts.errors(led)))  # no repository: the validator can't tell

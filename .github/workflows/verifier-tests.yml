@@ -1,0 +1,43 @@
+name: Verifier tests
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          python-version: '3.12'
+      - name: Run checker and format tests
+        run: >-
+          uv run --no-project --with pytest==9.1.1 python -m pytest -q
+          tools/task_check/tests/test_contacts.py
+          tools/task_check/tests/test_drawn_solid.py
+          tools/task_check/tests/test_events.py
+          tools/task_check/tests/test_frames.py
+          tools/task_check/tests/test_pilot_faults.py
+          tools/task_check/tests/test_play_order.py
+          tools/task_check/tests/test_probes.py
+          tools/task_check/tests/test_rounds.py
+          tools/task_check/tests/test_rubric.py
+          tools/task_check/tests/test_save_fixtures.py
+          tools/task_check/tests/test_scene.py
+          tools/task_check/tests/test_seeds.py
+          tools/task_check/tests/test_source.py
+          tools/task_check/tests/test_source_copies.py
+          tools/task_check/tests/test_threshold_at_limit.py
+          tools/task_check/tests/test_track_support.py
+          tools/task_check/tests/test_tracks.py
+          tools/tests/test_scene_composition.py
+          tools/tests/test_task_strength.py
+          tools/tests/test_validate_game.py

@@ -27,6 +27,9 @@
 #include "CanvasBatchedElementRenderItem.h"
 #include "CanvasTypes.h"
 #include "CollisionQueryParams.h"
+#include "Engine/OverlapResult.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "WorldCollision.h"
 #include "Components/ActorComponent.h"
 #include "Components/Button.h"
 #include "Components/DecalComponent.h"
@@ -121,6 +124,9 @@
 #include "Misc/FileHelper.h"
 #include "Particles/ParticleSystemComponent.h"
 #include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "PhysicsEngine/PhysicsHandleComponent.h"
 #include "Rendering/SkeletalMeshLODRenderData.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/DrawElements.h"
@@ -2400,7 +2406,7 @@ TSharedPtr<SWidget> FindSlateButton(const FString& Want, FVector2D& OutCentre, F
 	return FindSlateButtonIn(Want, true, OutCentre, OutLabel);
 }
 
-/** (Lab game grader 1.50.4) A touch's widget no widget or button has by its name, type or caption: the one place under the
+/** (the grader) A touch's widget no widget or button has by its name, type or caption: the one place under the
  *  game viewport whose text reads it, a whole text first, then a text's first line ("Advance\n300 wood"), as a player
  *  puts a finger on the words they see whatever control holds them (a game's own touch control, a border that takes
  *  touches: the Second Age replay's Advance was one). Text shown in two places or more is no place. */
@@ -2528,7 +2534,7 @@ static TSharedPtr<SWidget> FindSlateButtonIn(const FString& Want, bool bEnabled,
 			}
 		}
 		// a caption of several lines (a button that shows its cost under its word, "Advance\n120 food") is named by its
-		// first line, as a player reads it (the Lab's game grader 1.43.0); a whole caption that matches comes first
+		// first line, as a player reads it (the grader); a whole caption that matches comes first
 		for (const FString& T : Texts)
 		{
 			int32 Break = INDEX_NONE;
@@ -6443,12 +6449,15 @@ static const TCHAR* const DrawnOffFlags[] = {
 	TEXT("Cloud"), TEXT("TemporalAA"), TEXT("AntiAliasing"), TEXT("MotionBlur"), TEXT("Bloom"), TEXT("EyeAdaptation"),
 	TEXT("LocalExposure"), TEXT("DepthOfField")};
 
-/** One orthographic view of a place: where the camera is, which way it looks, how wide it sees (cm, square). */
+/** One orthographic view of a place: where the camera is, which way it looks, how wide it sees (cm, square). `Fov`
+ *  (the grader, silhouette): a perspective view of that field of view (degrees, square) instead; 0 for an
+ *  orthographic one. */
 struct FDrawnView
 {
 	FVector Location = FVector::ZeroVector;
 	FRotator Rotation = FRotator::ZeroRotator;
 	double Width = 0.0;
+	double Fov = 0.0;
 };
 
 /** Its materials' shaders are there to draw with: one still compiling is finished first (as FGlowRender's). */
@@ -6512,6 +6521,8 @@ public:
 		}
 		for (int32 v = 0; v < Views.Num(); ++v)
 		{
+			C->ProjectionType = Views[v].Fov > 0.0 ? ECameraProjectionMode::Perspective : ECameraProjectionMode::Orthographic;
+			C->FOVAngle = Views[v].Fov > 0.0 ? (float)Views[v].Fov : 90.f;
 			C->OrthoWidth = (float)Views[v].Width;
 			C->SetWorldLocationAndRotation(Views[v].Location, Views[v].Rotation);
 			C->TextureTarget = Target(Size, v);
@@ -7036,8 +7047,9 @@ void FTaskProbeQueries::Load(const FString& Path)
 		return;
 	}
 	static const TSet<FString> Kinds = {TEXT("actors"), TEXT("widgets"), TEXT("light"), TEXT("grading"), TEXT("spawns"), TEXT("camera"), TEXT("components"),
-		TEXT("pieces"), TEXT("screen"), TEXT("audio"), TEXT("ground"), TEXT("ui"), TEXT("drawn"), TEXT("world"), TEXT("render"),
-		TEXT("pad"), TEXT("nav"), TEXT("heard")};
+		TEXT("pieces"), TEXT("screen"), TEXT("frames"), TEXT("audio"), TEXT("ground"), TEXT("ui"), TEXT("drawn"), TEXT("world"), TEXT("render"),
+		TEXT("pad"), TEXT("nav"), TEXT("heard"), TEXT("frame"), TEXT("sight"), TEXT("shapes"), TEXT("coverage"), TEXT("silhouette"),
+		TEXT("track"), TEXT("contact")};
 	TSet<FString> Ids;
 	for (const TSharedPtr<FJsonValue>& Item : *List)
 	{
@@ -7083,6 +7095,8 @@ void FTaskProbeQueries::Load(const FString& Path)
 		bHasWorld = bHasWorld || Q.Kind == TEXT("world");
 		bHasRender = bHasRender || Q.Kind == TEXT("render");
 		bHasPad = bHasPad || Q.Kind == TEXT("pad");
+		bHasTrack = bHasTrack || Q.Kind == TEXT("track");
+		bHasContact = bHasContact || Q.Kind == TEXT("contact");
 		if (Q.Kind == TEXT("spawns"))
 		{
 			Q.Def->TryGetStringField(TEXT("class"), Q.SpawnClass);
@@ -7119,6 +7133,47 @@ void FTaskProbeQueries::Load(const FString& Path)
 					}
 				}
 			}
+			if (!ViewportHandle.IsValid())
+			{
+				ViewportHandle = UGameViewportClient::OnViewportRendered().AddRaw(this, &FTaskProbeQueries::OnViewportRendered);
+			}
+		}
+		if (Q.Kind == TEXT("frames"))
+		{
+			// rect and against: [x0, y0, x1, y1] in viewport fractions; diff (0-255), from (s), count (frames)
+			auto ReadRect = [&Q](const TCHAR* Name, double* Out) -> bool
+			{
+				const TArray<TSharedPtr<FJsonValue>>* R = nullptr;
+				if (!Q.Def->TryGetArrayField(Name, R) || R->Num() != 4)
+				{
+					return false;
+				}
+				for (int32 i = 0; i < 4; ++i)
+				{
+					double V = 0.0;
+					if ((*R)[i].IsValid() && (*R)[i]->TryGetNumber(V))
+					{
+						Out[i] = FMath::Clamp(V, 0.0, 1.0);
+					}
+				}
+				return true;
+			};
+			ReadRect(TEXT("rect"), Q.Rect);
+			Q.bAgainst = ReadRect(TEXT("against"), Q.Against);
+			double V = 0.0;
+			if (Q.Def->TryGetNumberField(TEXT("diff"), V))
+			{
+				Q.FramesDiff = FMath::Clamp((int32)V, 0, 255);
+			}
+			if (Q.Def->TryGetNumberField(TEXT("from"), V))
+			{
+				Q.FramesFrom = FMath::Max(0.0, V);
+			}
+			if (Q.Def->TryGetNumberField(TEXT("count"), V))
+			{
+				Q.FramesCount = FMath::Clamp((int32)V, 2, 1200);
+			}
+			bHasFrames = true;
 			if (!ViewportHandle.IsValid())
 			{
 				ViewportHandle = UGameViewportClient::OnViewportRendered().AddRaw(this, &FTaskProbeQueries::OnViewportRendered);
@@ -7315,6 +7370,63 @@ void FTaskProbeQueries::Sample(UWorld* World, APlayerController* PC, double T)
 			Q.Pending.Add(S);
 			bWantFrame = true;
 		}
+		else if (Q.Kind == TEXT("frames"))
+		{
+			// what the frames read so far (ReadFrames): every field over all of them
+			const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+			const int32 N = Q.FramesLuma.Num();
+			V->SetNumberField(TEXT("frames"), N);
+			double ChangedMax = 0.0, ChangedSum = 0.0, StepMax = 0.0, DropMax = 0.0, RiseMax = 0.0, LumaSum = 0.0, LumaMin = N ? 255.0 : 0.0, LumaMax = 0.0;
+			for (const double C : Q.FramesChanged)
+			{
+				ChangedMax = FMath::Max(ChangedMax, C);
+				ChangedSum += C;
+			}
+			for (int32 i = 0; i < N; ++i)
+			{
+				LumaSum += Q.FramesLuma[i];
+				LumaMin = FMath::Min(LumaMin, Q.FramesLuma[i]);
+				LumaMax = FMath::Max(LumaMax, Q.FramesLuma[i]);
+				if (i > 0)
+				{
+					const double Before = FMath::Max(Q.FramesLuma[i - 1], 1.0);
+					StepMax = FMath::Max(StepMax, FMath::Abs(Q.FramesLuma[i] - Q.FramesLuma[i - 1]) / Before);
+					DropMax = FMath::Max(DropMax, (Q.FramesLuma[i - 1] - Q.FramesLuma[i]) / Before);
+					RiseMax = FMath::Max(RiseMax, (Q.FramesLuma[i] - Q.FramesLuma[i - 1]) / Before);
+				}
+			}
+			V->SetField(TEXT("changed_max"), Num(ChangedMax));
+			V->SetField(TEXT("changed_mean"), Num(Q.FramesChanged.Num() ? ChangedSum / Q.FramesChanged.Num() : 0.0));
+			V->SetField(TEXT("step_max"), Num(StepMax));
+			V->SetField(TEXT("drop_max"), Num(DropMax));
+			V->SetField(TEXT("rise_max"), Num(RiseMax));
+			V->SetField(TEXT("luma_mean"), Num(N ? LumaSum / N : 0.0));
+			V->SetField(TEXT("luma_min"), Num(LumaMin));
+			V->SetField(TEXT("luma_max"), Num(LumaMax));
+			V->SetField(TEXT("swing"), Num(N ? (LumaMax - LumaMin) / FMath::Max(LumaMax, 1.0) : 0.0));
+			const FVector Mean = N ? Q.FramesColour / N : FVector::ZeroVector;
+			V->SetField(TEXT("r"), Num(Mean.X));
+			V->SetField(TEXT("g"), Num(Mean.Y));
+			V->SetField(TEXT("b"), Num(Mean.Z));
+			if (Q.bAgainst)
+			{
+				const FVector Other = N ? Q.FramesAgainstColour / N : FVector::ZeroVector;
+				V->SetField(TEXT("gap"), Num(FMath::Max3(FMath::Abs(Mean.X - Other.X), FMath::Abs(Mean.Y - Other.Y), FMath::Abs(Mean.Z - Other.Z))));
+			}
+			TArray<TSharedPtr<FJsonValue>> Series;
+			for (const double C : Q.FramesChanged)
+			{
+				Series.Add(Num(C));
+			}
+			V->SetArrayField(TEXT("changed"), Series);
+			TArray<TSharedPtr<FJsonValue>> Lumas;
+			for (const double L : Q.FramesLuma)
+			{
+				Lumas.Add(Num(L));
+			}
+			V->SetArrayField(TEXT("luma"), Lumas);
+			S->SetObjectField(TEXT("value"), V);
+		}
 		else if (Q.Kind == TEXT("ui"))
 		{
 			// filled in from the next frame the viewport draws (FillUi); no rows if none comes
@@ -7340,6 +7452,34 @@ void FTaskProbeQueries::Sample(UWorld* World, APlayerController* PC, double T)
 		else if (Q.Kind == TEXT("nav"))
 		{
 			SampleNav(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("track"))
+		{
+			SampleTrack(Q, World, *S);
+		}
+		else if (Q.Kind == TEXT("frame"))
+		{
+			SampleFrame(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("sight"))
+		{
+			SampleSight(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("shapes"))
+		{
+			SampleShapes(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("coverage"))
+		{
+			SampleCoverage(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("silhouette"))
+		{
+			SampleSilhouette(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("contact"))
+		{
+			SampleContact(Q, *S);
 		}
 		else if (Q.Kind == TEXT("heard"))
 		{
@@ -8102,6 +8242,10 @@ void FTaskProbeQueries::OnViewportRendered(FViewport* Viewport)
 	{
 		return;
 	}
+	if (bHasFrames && bFramesClockStarted)
+	{
+		ReadFrames(Viewport);
+	}
 	// screen before ui: a ui read of text in a rect draws the window again, UI and all
 	if (bWantFrame)
 	{
@@ -8160,6 +8304,97 @@ void FTaskProbeQueries::ReadScreen(FViewport* Viewport)
 			S->SetObjectField(TEXT("value"), V);
 		}
 		Q.Pending.Reset();
+	}
+}
+
+void FTaskProbeQueries::ReadFrames(FViewport* Viewport)
+{
+	// every drawn frame in a frames query's window (PlayT from its `from`, until it has `count`), one read for all
+	bool bAny = false;
+	for (const FQuery& Q : Queries)
+	{
+		bAny = bAny || (Q.Kind == TEXT("frames") && PlayT >= Q.FramesFrom && Q.FramesLuma.Num() < Q.FramesCount);
+	}
+	const FIntPoint Size = Viewport->GetSizeXY();
+	if (!bAny || Size.X <= 0 || Size.Y <= 0)
+	{
+		return;
+	}
+	TArray<FColor> Pixels;
+	if (!Viewport->ReadPixels(Pixels, FReadSurfaceDataFlags(), FIntRect(0, 0, Size.X, Size.Y)) || Pixels.Num() < Size.X * Size.Y)
+	{
+		return;
+	}
+	const int32 W = Size.X, H = Size.Y;
+	const int32 Stride = Pixels.Num() / H;
+	auto Box = [W, H](const double* R, int32& X0, int32& Y0, int32& X1, int32& Y1)
+	{
+		X0 = FMath::Clamp(FMath::FloorToInt(FMath::Min(R[0], R[2]) * W), 0, W - 1);
+		Y0 = FMath::Clamp(FMath::FloorToInt(FMath::Min(R[1], R[3]) * H), 0, H - 1);
+		X1 = FMath::Clamp(FMath::CeilToInt(FMath::Max(R[0], R[2]) * W), X0 + 1, W);
+		Y1 = FMath::Clamp(FMath::CeilToInt(FMath::Max(R[1], R[3]) * H), Y0 + 1, H);
+	};
+	auto MeanColour = [&](const double* R) -> FVector
+	{
+		int32 X0, Y0, X1, Y1;
+		Box(R, X0, Y0, X1, Y1);
+		FVector Sum = FVector::ZeroVector;
+		for (int32 y = Y0; y < Y1; ++y)
+		{
+			const FColor* Row = Pixels.GetData() + (int64)y * Stride;
+			for (int32 x = X0; x < X1; ++x)
+			{
+				Sum += FVector(Row[x].R, Row[x].G, Row[x].B);
+			}
+		}
+		return Sum / ((double)(X1 - X0) * (Y1 - Y0));
+	};
+	for (FQuery& Q : Queries)
+	{
+		if (Q.Kind != TEXT("frames") || PlayT < Q.FramesFrom || Q.FramesLuma.Num() >= Q.FramesCount)
+		{
+			continue;
+		}
+		int32 X0, Y0, X1, Y1;
+		Box(Q.Rect, X0, Y0, X1, Y1);
+		const int32 Count = (X1 - X0) * (Y1 - Y0);
+		const bool bCompare = Q.FramesPrev.Num() == Count * 3;
+		TArray<uint8> Now;
+		Now.SetNumUninitialized(Count * 3);
+		int64 Changed = 0;
+		double Luma = 0.0;
+		FVector Colour = FVector::ZeroVector;
+		int32 k = 0;
+		for (int32 y = Y0; y < Y1; ++y)
+		{
+			const FColor* Row = Pixels.GetData() + (int64)y * Stride;
+			for (int32 x = X0; x < X1; ++x, k += 3)
+			{
+				const FColor& P = Row[x];
+				Now[k] = P.R;
+				Now[k + 1] = P.G;
+				Now[k + 2] = P.B;
+				if (bCompare)
+				{
+					const int32 D = FMath::Max3(FMath::Abs((int32)P.R - Q.FramesPrev[k]), FMath::Abs((int32)P.G - Q.FramesPrev[k + 1]),
+						FMath::Abs((int32)P.B - Q.FramesPrev[k + 2]));
+					Changed += D > Q.FramesDiff ? 1 : 0;
+				}
+				Luma += 0.2126 * P.R + 0.7152 * P.G + 0.0722 * P.B;
+				Colour += FVector(P.R, P.G, P.B);
+			}
+		}
+		if (bCompare)
+		{
+			Q.FramesChanged.Add((double)Changed / Count);
+		}
+		Q.FramesLuma.Add(Luma / Count);
+		Q.FramesColour += Colour / Count;
+		if (Q.bAgainst)
+		{
+			Q.FramesAgainstColour += MeanColour(Q.Against);
+		}
+		Q.FramesPrev = MoveTemp(Now);
 	}
 }
 
@@ -8349,6 +8584,7 @@ void FTaskProbeQueries::FillUi()
 void FTaskProbeQueries::Listen(UWorld* World, double T)
 {
 	PlayT = T;
+	bFramesClockStarted = true;
 	// audio's started fields: once a frame, before the world ticks, the audio thread looks at every active sound. A sound
 	// stays active from its start until its source has played out, at least one audio update, so none slips between two
 	// looks however short it is; one the engine never starts (out of voices, too far to hear and not virtualized) is
@@ -8694,16 +8930,12 @@ void FTaskProbeQueries::SampleGround(FQuery& Q, UWorld* World, APlayerController
 	Out.SetObjectField(TEXT("value"), V);
 }
 
-void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+/** The light reaching P (lux, as the light query's `illuminance`) and its parts: the local lights', the directional
+ *  lights', the sky light's, and how many gave any. A light that casts shadows is stopped by a trace toward it that
+ *  meets anything (the pawn and the light's own actor aside). Coverage (the grader) reads it at every point
+ *  of its grid. */
+static double IlluminanceAt(UWorld* World, APlayerController* PC, const FVector& P, double& Local, double& Directional, double& Sky, int32& Lit)
 {
-	const TSharedPtr<FJsonObject>* PointObj = nullptr;
-	Q.Def->TryGetObjectField(TEXT("point"), PointObj);
-	FVector P;
-	if (!World || !ResolvePoint(PointObj ? *PointObj : TSharedPtr<FJsonObject>(), World, PC, 0, P))
-	{
-		Out.SetField(TEXT("value"), Null());
-		return;
-	}
 	const APawn* Pawn = PlayerPawn(PC);
 	auto Blocked = [&](const FVector& To, const AActor* LightOwner)
 	{
@@ -8719,8 +8951,10 @@ void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController*
 		FHitResult Hit;
 		return World->LineTraceSingleByChannel(Hit, P, To, ECC_Visibility, Params);
 	};
-	double Local = 0.0, Directional = 0.0, Sky = 0.0;
-	int32 Lit = 0;
+	Local = 0.0;
+	Directional = 0.0;
+	Sky = 0.0;
+	Lit = 0;
 	for (TObjectIterator<ULightComponentBase> It; It; ++It)
 	{
 		ULightComponentBase* Base = *It;
@@ -8824,7 +9058,22 @@ void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController*
 		Local += C;
 		++Lit;
 	}
-	const double Illuminance = Local + Directional + Sky;
+	return Local + Directional + Sky;
+}
+
+void FTaskProbeQueries::SampleLight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	const TSharedPtr<FJsonObject>* PointObj = nullptr;
+	Q.Def->TryGetObjectField(TEXT("point"), PointObj);
+	FVector P;
+	if (!World || !ResolvePoint(PointObj ? *PointObj : TSharedPtr<FJsonObject>(), World, PC, 0, P))
+	{
+		Out.SetField(TEXT("value"), Null());
+		return;
+	}
+	double Local = 0.0, Directional = 0.0, Sky = 0.0;
+	int32 Lit = 0;
+	const double Illuminance = IlluminanceAt(World, PC, P, Local, Directional, Sky, Lit);
 	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
 	V->SetField(TEXT("illuminance"), Num(Illuminance));
 	const bool bExposure = ViewExtension.IsValid() && ViewExtension->bSeen && ViewExtension->Exposure > 0.f;
@@ -9228,6 +9477,676 @@ TSharedPtr<FJsonValue> FTaskProbeQueries::ActorStill(const AActor* A)
 	return T && T->Time > 0.0 ? Num(T->Longest) : Null();
 }
 
+namespace TaskProbe
+{
+static constexpr int32 MaxTrackBodies = 16;  // checks.TRACK_BODIES
+
+/** How many other things an actor's root touches: other collision that blocks its own object type within 1 cm of its
+ *  root's shape (its collision shape grown by 1 cm, at its place and turn), each component once. 0 for an actor with
+ *  no colliding root. */
+static TSet<const UPrimitiveComponent*> TouchingOf(const AActor* A, UWorld* World)
+{
+	TSet<const UPrimitiveComponent*> Touching;
+	const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(A->GetRootComponent());
+	if (!P || !World || P->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+	{
+		return Touching;
+	}
+	TArray<FOverlapResult> Hits;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeTrack), false, A);
+	World->OverlapMultiByObjectType(Hits, P->GetComponentLocation(), P->GetComponentQuat(),
+		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), P->GetCollisionShape(1.0f), Params);
+	for (const FOverlapResult& Hit : Hits)
+	{
+		const UPrimitiveComponent* Other = Hit.GetComponent();
+		if (Other && Other->GetOwner() != A
+			&& Other->GetCollisionResponseToChannel(P->GetCollisionObjectType()) == ECR_Block)
+		{
+			Touching.Add(Other);
+		}
+	}
+	return Touching;
+}
+
+static constexpr double TrackMoved = 0.1;  // cm: a touched component that moved this far since the tick before pushes
+static constexpr double TrackMoving = 5.0;  // cm/s: a touched component this fast pushes
+static void PinsOf(UWorld* World, TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Out);
+static void RestOf(AActor* A, UWorld* World, const TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Pins, TArray<TSharedPtr<FJsonValue>>& Row);
+}
+
+void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bool bInput)
+{
+	for (FQuery& Q : Queries)
+	{
+		if (Q.Kind != TEXT("track"))
+		{
+			continue;
+		}
+		if (!Q.bTrackFound)
+		{
+			// the actors are found once, at the first tick the select matches any (a crate the game spawns later is
+			// followed from then on); an actor the select stops matching is followed while it exists
+			const TSharedPtr<FJsonObject>* SelObj = nullptr;
+			Q.Def->TryGetObjectField(TEXT("select"), SelObj);
+			TArray<AActor*> Found;
+			int32 Total = 0;
+			FindActors(World, PC, ParseSel(SelObj ? *SelObj : TSharedPtr<FJsonObject>()), 0, TaskProbe::MaxTrackBodies, Found, Total);
+			for (AActor* A : Found)
+			{
+				Q.TrackActors.Add(A);
+			}
+			Q.TrackFrames.SetNum(Q.TrackActors.Num());
+			Q.bTrackFound = Q.TrackActors.Num() > 0;
+			Q.Def->TryGetBoolField(TEXT("support"), Q.bTrackSupport);
+		}
+		if (Q.bTrackSupport && !Q.bTrackPinsRead)
+		{
+			Q.TrackPins.Reset();
+			TaskProbe::PinsOf(World, Q.TrackPins);
+			Q.bTrackPinsRead = true;
+		}
+		// what each followed actor touches; held: it touches something no followed actor owns, or a followed actor
+		// that is held (a stack flying together is not held); pushed: it touches something that moved this tick
+		TArray<TSet<const UPrimitiveComponent*>> Touched;
+		Touched.SetNum(Q.TrackActors.Num());
+		TArray<bool> Held;
+		Held.Init(false, Q.TrackActors.Num());
+		auto FollowedOwner = [&Q](const UPrimitiveComponent* C) -> int32 {
+			for (int32 j = 0; j < Q.TrackActors.Num(); ++j)
+			{
+				if (C && Q.TrackActors[j].Get() && C->GetOwner() == Q.TrackActors[j].Get())
+				{
+					return j;
+				}
+			}
+			return INDEX_NONE;
+		};
+		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+		{
+			if (const AActor* A = Q.TrackActors[i].Get())
+			{
+				Touched[i] = TaskProbe::TouchingOf(A, World);
+				for (const UPrimitiveComponent* C : Touched[i])
+				{
+					Held[i] = Held[i] || FollowedOwner(C) == INDEX_NONE;
+				}
+			}
+		}
+		for (bool bGrew = true; bGrew;)
+		{
+			bGrew = false;
+			for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+			{
+				for (const UPrimitiveComponent* C : Touched[i])
+				{
+					const int32 j = FollowedOwner(C);
+					if (!Held[i] && j != INDEX_NONE && j != i && Held[j])
+					{
+						Held[i] = bGrew = true;
+					}
+				}
+			}
+		}
+		TMap<FObjectKey, FVector> Now;
+		for (const TSet<const UPrimitiveComponent*>& Set : Touched)
+		{
+			for (const UPrimitiveComponent* C : Set)
+			{
+				Now.Add(FObjectKey(C), C->GetComponentLocation());
+			}
+		}
+		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+		{
+			AActor* A = Q.TrackActors[i].Get();
+			if (!A)
+			{
+				continue;
+			}
+			bool bPushed = false;
+			for (const UPrimitiveComponent* C : Touched[i])
+			{
+				const FVector* Before = Q.TrackWas.Find(FObjectKey(C));
+				bPushed = bPushed || C->GetComponentVelocity().Size() > TaskProbe::TrackMoving
+					|| (Before && FVector::Dist(*Before, C->GetComponentLocation()) > TaskProbe::TrackMoved);
+			}
+			// [t, x, y, z, vx, vy, vz, contacts, input, wx, wy, wz, mass, supported, pushed]: cm and cm/s, the root's
+			// place and velocity (a simulating body's physics velocity, else what its movement reports)
+			const FVector L = A->GetActorLocation();
+			const FVector V = A->GetVelocity();
+			const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(A->GetRootComponent());
+			const FVector Angular = Body ? Body->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
+			TArray<TSharedPtr<FJsonValue>> Row;
+			for (const double X : {T, L.X, L.Y, L.Z, V.X, V.Y, V.Z, (double)Touched[i].Num(), bInput ? 1.0 : 0.0})
+			{
+				Row.Add(MakeShared<FJsonValueNumber>(X));
+			}
+			for (const double X : {Angular.X, Angular.Y, Angular.Z})
+			{
+				Row.Add(MakeShared<FJsonValueNumber>(X));
+			}
+			Row.Add(Body ? StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNumber>(Body->GetMass()))
+				: StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNull>()));
+			Row.Add(MakeShared<FJsonValueNumber>(Held[i] ? 1.0 : 0.0));
+			Row.Add(MakeShared<FJsonValueNumber>(bPushed ? 1.0 : 0.0));
+			if (Q.bTrackSupport)
+			{
+				TaskProbe::RestOf(A, World, Q.TrackPins, Row);
+			}
+			Q.TrackFrames[i].Add(MakeShared<FJsonValueArray>(Row));
+		}
+		Q.TrackWas = MoveTemp(Now);
+	}
+}
+
+void FTaskProbeQueries::SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out)
+{
+	// rows: each actor followed, with its frames since the previous sample; gravity: the world's (cm/s^2, positive)
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+	{
+		const AActor* A = Q.TrackActors[i].Get();
+		if (!A && Q.TrackFrames[i].Num() == 0)
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("name"), A ? A->GetName() : FString::Printf(TEXT("gone_%d"), i));
+		Row->SetArrayField(TEXT("frames"), Q.TrackFrames[i]);
+		Q.TrackFrames[i].Reset();
+		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	Q.bTrackPinsRead = false;
+	Out.SetArrayField(TEXT("rows"), Rows);
+	if (World)
+	{
+		Out.SetNumberField(TEXT("gravity"), -World->GetGravityZ());
+	}
+}
+
+namespace TaskProbe
+{
+static constexpr int32 MaxContactBodies = 16;  // checks.CONTACT_BODIES
+static constexpr int32 MaxContactTargets = 16;  // the b actors of a select read at once, at most
+static constexpr float ContactMargin = 1.0f;  // cm: what is this near an actor's shapes touches it
+static constexpr int32 ContactTouched = 2;  // ticks an actor may touch b on its way through and still pass through it
+
+/** An actor's shapes in the world: each of its primitive components' simple collision (boxes, spheres, capsules; a
+ *  convex hull by its box), read whether its collision is on or off; a component with none by its drawn box, turned
+ *  with it. */
+static TArray<FContactShape> ContactShapesOf(const AActor* A)
+{
+	TArray<FContactShape> Out;
+	TArray<UPrimitiveComponent*> Parts;
+	A->GetComponents<UPrimitiveComponent>(Parts);
+	if (UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(A->GetRootComponent()))
+	{
+		Parts.Remove(Root);
+		Parts.Insert(Root, 0);
+	}
+	for (UPrimitiveComponent* P : Parts)
+	{
+		if (Out.Num() >= 8)
+		{
+			break;
+		}
+		if (!P || !P->IsRegistered())
+		{
+			continue;
+		}
+		const FTransform World = P->GetComponentTransform();
+		const FVector Scale = World.GetScale3D().GetAbs();
+		const UBodySetup* Setup = P->GetBodySetup();
+		const int32 Before = Out.Num();
+		if (Setup)
+		{
+			for (const FKBoxElem& E : Setup->AggGeom.BoxElems)
+			{
+				const FTransform Local(E.Rotation, E.Center);
+				const FTransform At = Local * World;
+				Out.Add({FCollisionShape::MakeBox(FVector(E.X, E.Y, E.Z) * 0.5 * Scale), FTransform(At.GetRotation(), At.GetLocation())});
+			}
+			for (const FKSphereElem& E : Setup->AggGeom.SphereElems)
+			{
+				const FVector At = World.TransformPosition(E.Center);
+				Out.Add({FCollisionShape::MakeSphere(E.Radius * Scale.GetMax()), FTransform(World.GetRotation(), At)});
+			}
+			for (const FKSphylElem& E : Setup->AggGeom.SphylElems)
+			{
+				const FTransform At = FTransform(E.Rotation, E.Center) * World;
+				const float Radius = E.Radius * FMath::Max(Scale.X, Scale.Y);
+				Out.Add({FCollisionShape::MakeCapsule(Radius, E.Length * 0.5f * Scale.Z + Radius), FTransform(At.GetRotation(), At.GetLocation())});
+			}
+			for (const FKConvexElem& E : Setup->AggGeom.ConvexElems)
+			{
+				const FTransform Local = E.GetTransform();
+				const FVector Centre = World.TransformPosition(Local.TransformPosition(E.ElemBox.GetCenter()));
+				Out.Add({FCollisionShape::MakeBox(E.ElemBox.GetExtent() * Scale), FTransform((Local * World).GetRotation(), Centre)});
+			}
+		}
+		if (Out.Num() == Before && P->IsVisible())
+		{
+			// none: its drawn box, turned with it (a part the game makes solid by its own code)
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (Local.IsValid)
+			{
+				Out.Add({FCollisionShape::MakeBox(Local.GetExtent() * Scale), FTransform(World.GetRotation(), World.TransformPosition(Local.GetCenter()))});
+			}
+		}
+	}
+	return Out;
+}
+
+/** A shape grown by `By` cm on every side. */
+static FCollisionShape Grown(const FCollisionShape& S, float By)
+{
+	if (S.IsSphere())
+	{
+		return FCollisionShape::MakeSphere(S.GetSphereRadius() + By);
+	}
+	if (S.IsCapsule())
+	{
+		return FCollisionShape::MakeCapsule(S.GetCapsuleRadius() + By, S.GetCapsuleHalfHeight() + By);
+	}
+	return FCollisionShape::MakeBox(S.GetBox() + FVector(By));
+}
+
+/** The smallest extent (cm) of an actor's shapes, together. */
+static double ContactSize(const TArray<FContactShape>& Shapes)
+{
+	FBox All(ForceInit);
+	for (const FContactShape& S : Shapes)
+	{
+		const FVector Half = S.Shape.IsSphere() ? FVector(S.Shape.GetSphereRadius())
+			: S.Shape.IsCapsule() ? FVector(S.Shape.GetCapsuleRadius(), S.Shape.GetCapsuleRadius(), S.Shape.GetCapsuleHalfHeight())
+			: S.Shape.GetBox();
+		All += FBox(-Half, Half).TransformBy(S.At);
+	}
+	return All.IsValid ? All.GetSize().GetMin() : 0.0;
+}
+}
+
+namespace TaskProbe
+{
+static constexpr float SupportReach = 1.0f;  // cm: a point of an actor's underside this near collision below it rests on it (tracks.REACH)
+static constexpr float SupportRestSpeed = 10.0f;  // cm/s: support is read below this speed (tracks.REST_SPEED, 2 cm/s, with room)
+static constexpr int32 SupportGrid = 7;  // columns a side under an actor where its support is looked for, and one under its centre of mass
+
+/** Whether physics does not move a component down: not simulating, its gravity off, its Z locked. */
+static bool HeldInPlace(const UPrimitiveComponent* P)
+{
+	if (!P || !P->IsSimulatingPhysics() || !P->IsGravityEnabled())
+	{
+		return true;
+	}
+	const FBodyInstance* BI = P->GetBodyInstance();
+	return BI && ((BI->DOFMode == EDOFMode::SixDOF && BI->bLockZTranslation) || BI->DOFMode == EDOFMode::XYPlane);
+}
+
+/** The components a physics constraint ties to nothing or to something held in place, and those a physics handle
+ *  holds: pinned. */
+static void PinsOf(UWorld* World, TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Out)
+{
+	for (TObjectIterator<UPhysicsConstraintComponent> It; It; ++It)
+	{
+		UPhysicsConstraintComponent* C = *It;
+		if (!C || C->GetWorld() != World || !C->IsRegistered() || C->IsBroken())
+		{
+			continue;
+		}
+		UPrimitiveComponent* C1 = nullptr;
+		UPrimitiveComponent* C2 = nullptr;
+		FName B1, B2;
+		C->GetConstrainedComponents(C1, B1, C2, B2);
+		if (C1 && (!C2 || HeldInPlace(C2)))
+		{
+			Out.Add(C1);
+		}
+		if (C2 && (!C1 || HeldInPlace(C1)))
+		{
+			Out.Add(C2);
+		}
+	}
+	for (TObjectIterator<UPhysicsHandleComponent> It; It; ++It)
+	{
+		if (*It && It->GetWorld() == World && It->GetGrabbedComponent())
+		{
+			Out.Add(It->GetGrabbedComponent());
+		}
+	}
+}
+
+static double Cross2(const FVector2D& O, const FVector2D& A, const FVector2D& B)
+{
+	return (A.X - O.X) * (B.Y - O.Y) - (A.Y - O.Y) * (B.X - O.X);
+}
+
+/** How far C lies outside the convex hull of Points (0 inside or on it). */
+static double Outside(const FVector2D& C, TArray<FVector2D> Points)
+{
+	Points.Sort([](const FVector2D& P, const FVector2D& Q) { return P.X != Q.X ? P.X < Q.X : P.Y < Q.Y; });
+	TArray<FVector2D> Hull;
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		const int32 Start = Hull.Num();
+		for (int32 i = 0; i < Points.Num(); ++i)
+		{
+			const FVector2D& P = Points[Pass == 0 ? i : Points.Num() - 1 - i];
+			while (Hull.Num() >= Start + 2 && Cross2(Hull[Hull.Num() - 2], Hull[Hull.Num() - 1], P) <= 0)
+			{
+				Hull.Pop();
+			}
+			Hull.Add(P);
+		}
+		Hull.Pop();
+	}
+	if (Hull.Num() == 0)
+	{
+		return FVector2D::Distance(C, Points[0]);
+	}
+	bool bInside = Hull.Num() >= 3;
+	double Nearest = TNumericLimits<double>::Max();
+	for (int32 i = 0; i < Hull.Num(); ++i)
+	{
+		const FVector2D& A = Hull[i];
+		const FVector2D& B = Hull[(i + 1) % Hull.Num()];
+		if (Hull.Num() >= 3 && Cross2(A, B, C) < 0)
+		{
+			bInside = false;
+		}
+		const FVector2D AB = B - A;
+		const double Len = AB.SizeSquared();
+		const double T = Len > 0 ? FMath::Clamp(FVector2D::DotProduct(C - A, AB) / Len, 0.0, 1.0) : 0.0;
+		Nearest = FMath::Min(Nearest, FVector2D::Distance(C, A + AB * T));
+	}
+	return bInside ? 0.0 : Nearest;
+}
+
+/** A track row's support fields (game grader 1.54.0, WP7), [held, pinned, support, sink]: held 1 when physics does not
+ *  move its root down (HeldInPlace); pinned 1 when a constraint or a physics handle pins it (PinsOf); support, how far
+ *  (cm) its centre of mass lies outside the hull of its support points, -1 with none: the columns of a SupportGrid x
+ *  SupportGrid grid over its root's bounds (and the one under its centre of mass) where its root's underside, below
+ *  its centre of mass, is within SupportReach of collision that blocks it both ways; sink, how deep (cm) its shapes
+ *  sit in any other collision (ContactShapesOf, ComputePenetration). Nulls while it moves faster than SupportRestSpeed. */
+static void RestOf(AActor* A, UWorld* World, const TArray<TWeakObjectPtr<const UPrimitiveComponent>>& Pins, TArray<TSharedPtr<FJsonValue>>& Row)
+{
+	UPrimitiveComponent* P = Cast<UPrimitiveComponent>(A->GetRootComponent());
+	if (!World || A->GetVelocity().Size() >= SupportRestSpeed)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Row.Add(MakeShared<FJsonValueNull>());
+		}
+		return;
+	}
+	const double Held = HeldInPlace(P) ? 1.0 : 0.0;
+	double Pinned = 0.0;
+	for (const TWeakObjectPtr<const UPrimitiveComponent>& Pin : Pins)
+	{
+		Pinned = Pin.Get() && Pin.Get() == P ? 1.0 : Pinned;
+	}
+	double Support = -1.0;
+	if (P && P->IsCollisionEnabled())
+	{
+		FVector Com = P->Bounds.Origin;
+		if (const FBodyInstance* BI = P->GetBodyInstance(); BI && BI->IsValidBodyInstance())
+		{
+			Com = BI->GetCOMPosition();
+		}
+		const FBox Box = P->Bounds.GetBox();
+		FCollisionQueryParams Own(SCENE_QUERY_STAT(TaskProbeSupport), false);
+		FCollisionQueryParams Others(SCENE_QUERY_STAT(TaskProbeSupport), false, A);
+		TArray<FVector2D> Points;
+		for (int32 k = 0; k <= SupportGrid * SupportGrid; ++k)
+		{
+			const bool bCentre = k == SupportGrid * SupportGrid;
+			const double X = bCentre ? Com.X : FMath::Lerp(Box.Min.X, Box.Max.X, (k % SupportGrid) / double(SupportGrid - 1));
+			const double Y = bCentre ? Com.Y : FMath::Lerp(Box.Min.Y, Box.Max.Y, (k / SupportGrid) / double(SupportGrid - 1));
+			FHitResult Under;
+			if (!P->LineTraceComponent(Under, FVector(X, Y, Box.Min.Z - 100.0), FVector(X, Y, Box.Max.Z + 100.0), Own)
+				|| Under.ImpactPoint.Z > Com.Z)
+			{
+				continue;
+			}
+			FHitResult Below;
+			if (World->LineTraceSingleByObjectType(Below, Under.ImpactPoint + FVector(0, 0, SupportReach),
+					Under.ImpactPoint - FVector(0, 0, SupportReach), FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), Others))
+			{
+				const UPrimitiveComponent* C = Below.GetComponent();
+				if (C && C->GetOwner() != A && C->GetCollisionResponseToChannel(P->GetCollisionObjectType()) == ECR_Block
+					&& P->GetCollisionResponseToChannel(C->GetCollisionObjectType()) == ECR_Block)
+				{
+					Points.Add(FVector2D(X, Y));
+				}
+			}
+		}
+		Support = Points.Num() > 0 ? Outside(FVector2D(Com.X, Com.Y), Points) : -1.0;
+	}
+	double Sink = 0.0;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeSupport), false, A);
+	for (const FContactShape& S : ContactShapesOf(A))
+	{
+		TArray<FOverlapResult> Hits;
+		World->OverlapMultiByObjectType(Hits, S.At.GetLocation(), S.At.GetRotation(), FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), S.Shape, Params);
+		for (const FOverlapResult& Hit : Hits)
+		{
+			UPrimitiveComponent* C = Hit.GetComponent();
+			FMTDResult MTD;
+			if (C && C->GetOwner() != A && C->ComputePenetration(MTD, S.Shape, S.At.GetLocation(), S.At.GetRotation()))
+			{
+				Sink = FMath::Max(Sink, (double)MTD.Distance);
+			}
+		}
+	}
+	for (const double X : {Held, Pinned, Support, Sink})
+	{
+		Row.Add(MakeShared<FJsonValueNumber>(X));
+	}
+}
+}
+
+void FTaskProbeQueries::Contact(UWorld* World, APlayerController* PC, double T)
+{
+	using namespace TaskProbe;
+	if (!World)
+	{
+		return;
+	}
+	for (FQuery& Q : Queries)
+	{
+		if (Q.Kind != TEXT("contact"))
+		{
+			continue;
+		}
+		const TSharedPtr<FJsonObject>* AObj = nullptr;
+		const TSharedPtr<FJsonObject>* BObj = nullptr;
+		Q.Def->TryGetObjectField(TEXT("a"), AObj);
+		Q.Def->TryGetObjectField(TEXT("b"), BObj);
+		bool bStatic = false;
+		if (BObj && BObj->IsValid())
+		{
+			(*BObj)->TryGetBoolField(TEXT("static"), bStatic);
+		}
+		TArray<AActor*> Targets;
+		int32 Total = 0;
+		if (!bStatic)
+		{
+			FindActors(World, PC, ParseSel(BObj ? *BObj : TSharedPtr<FJsonObject>()), 0, MaxContactTargets, Targets, Total);
+		}
+		TArray<AActor*> Found;
+		FindActors(World, PC, ParseSel(AObj ? *AObj : TSharedPtr<FJsonObject>()), 0, MaxContactBodies, Found, Total);
+		// whether a component the world returned is b: a b actor's (static: collision the physics doesn't move, not a pawn's)
+		auto IsB = [&](const UPrimitiveComponent* C, const AActor* Self) -> bool
+		{
+			if (!C || C->GetOwner() == Self || C->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+			{
+				return false;
+			}
+			if (bStatic)
+			{
+				return !C->IsSimulatingPhysics() && !(C->GetOwner() && C->GetOwner()->IsA<APawn>());
+			}
+			return C->GetOwner() && Targets.Contains(C->GetOwner());
+		};
+		for (AActor* A : Found)
+		{
+			if (!A || Targets.Contains(A))
+			{
+				continue;
+			}
+			const TArray<FContactShape> Shapes = ContactShapesOf(A);
+			if (Shapes.Num() == 0)
+			{
+				continue;
+			}
+			FContactBody* Body = Q.ContactBodies.FindByPredicate([A](const FContactBody& B) { return B.Key == FObjectKey(A); });
+			if (!Body)
+			{
+				Body = &Q.ContactBodies.AddDefaulted_GetRef();
+				Body->Key = FObjectKey(A);
+				Body->Name = A->GetName();
+				Body->Size = ContactSize(Shapes);
+			}
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeContact), false, A);
+			const FCollisionObjectQueryParams Objects(FCollisionObjectQueryParams::AllObjects);
+			double Depth = 0.0;
+			bool bTouching = false;
+			for (const FContactShape& S : Shapes)
+			{
+				TArray<FOverlapResult> Hits;
+				World->OverlapMultiByObjectType(Hits, S.At.GetLocation(), S.At.GetRotation(), Objects, Grown(S.Shape, ContactMargin), Params);
+				for (const FOverlapResult& Hit : Hits)
+				{
+					UPrimitiveComponent* C = Hit.GetComponent();
+					if (!IsB(C, A))
+					{
+						continue;
+					}
+					bTouching = true;
+					FMTDResult MTD;
+					if (C->ComputePenetration(MTD, S.Shape, S.At.GetLocation(), S.At.GetRotation()))
+					{
+						Depth = FMath::Max(Depth, (double)MTD.Distance);
+					}
+				}
+			}
+			// gap: each shape moved along the line from its centre to each b actor's, till it touches one of its parts
+			TSharedPtr<FJsonValue> Gap = Null();
+			if (!bStatic)
+			{
+				double Best = -1.0;
+				for (AActor* Target : Targets)
+				{
+					TArray<UPrimitiveComponent*> Parts;
+					Target->GetComponents<UPrimitiveComponent>(Parts);
+					for (const FContactShape& S : Shapes)
+					{
+						const FVector From = S.At.GetLocation();
+						const FVector To = Target->GetActorLocation();
+						const double Line = FVector::Dist(From, To);
+						double D = Line;
+						for (UPrimitiveComponent* C : Parts)
+						{
+							FHitResult Hit;
+							if (IsB(C, A) && Line > 0.0 && C->SweepComponent(Hit, From, To, S.At.GetRotation(), S.Shape))
+							{
+								D = FMath::Min(D, Hit.bStartPenetrating ? 0.0 : Hit.Time * Line);
+							}
+						}
+						Best = Best < 0.0 ? D : FMath::Min(Best, D);
+					}
+				}
+				if (bTouching)
+				{
+					Best = 0.0;
+				}
+				if (Best >= 0.0)
+				{
+					Gap = Num(Best);
+				}
+			}
+			// tunnel: touching no b now, the path of a shape's centre from where it was at the last tick it touched none (the
+			// tick before, or before a touch of at most ContactTouched ticks) to here crosses one: it passed through between
+			// ticks (its turn on the way left out: a body tumbling beside a surface never moves its centre across it)
+			int32 Tunnel = 0;
+			if (bTouching && ++Body->Run > ContactTouched)
+			{
+				Body->Last.Reset();
+			}
+			if (!bTouching && Body->Last.Num() == Shapes.Num())
+			{
+				for (int32 i = 0; i < Shapes.Num() && !Tunnel; ++i)
+				{
+					const FVector From = Body->Last[i].At.GetLocation();
+					const FVector To = Shapes[i].At.GetLocation();
+					if (FVector::Dist(From, To) < ContactMargin)
+					{
+						continue;
+					}
+					TArray<FHitResult> Hits;
+					World->LineTraceMultiByObjectType(Hits, From, To, Objects, Params);
+					for (const FHitResult& Hit : Hits)
+					{
+						if (IsB(Hit.GetComponent(), A))
+						{
+							Tunnel = 1;
+							break;
+						}
+					}
+					if (!Tunnel)
+					{
+						// a trace stops at the first thing it blocks on: each b part near the way asked alone too
+						TArray<FOverlapResult> Near;
+						const FBox Way = FBox(From, From) + To;
+						World->OverlapMultiByObjectType(Near, Way.GetCenter(), FQuat::Identity, Objects,
+							FCollisionShape::MakeBox(Way.GetExtent() + FVector(ContactMargin)), Params);
+						for (const FOverlapResult& O : Near)
+						{
+							UPrimitiveComponent* C = O.GetComponent();
+							FHitResult Hit;
+							if (IsB(C, A) && C->LineTraceComponent(Hit, From, To, FCollisionQueryParams(SCENE_QUERY_STAT(TaskProbeContact), false)))
+							{
+								Tunnel = 1;
+								break;
+							}
+						}
+					}
+				}
+			}
+			const FVector At = A->GetActorLocation();
+			const double Step = Body->bAt ? FVector::Dist(At, Body->At) : 0.0;
+			Body->At = At;
+			Body->bAt = true;
+			if (!bTouching)
+			{
+				Body->Last = Shapes;
+				Body->Run = 0;
+			}
+			// [t, depth, size, gap, tunnel, step]: cm
+			TArray<TSharedPtr<FJsonValue>> Row = {Num(T), Num(Depth), Num(Body->Size), Gap, Num(Tunnel), Num(Step)};
+			Body->Frames.Add(MakeShared<FJsonValueArray>(Row));
+		}
+	}
+}
+
+void FTaskProbeQueries::SampleContact(FQuery& Q, FJsonObject& Out)
+{
+	// rows: each a actor read since the previous sample, with its frames
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (TaskProbe::FContactBody& Body : Q.ContactBodies)
+	{
+		if (Body.Frames.Num() == 0)
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("name"), Body.Name);
+		Row->SetArrayField(TEXT("frames"), Body.Frames);
+		Body.Frames.Reset();
+		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	Out.SetArrayField(TEXT("rows"), Rows);
+}
+
 void FTaskProbeQueries::SampleRender(FJsonObject& Out)
 {
 	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
@@ -9298,6 +10217,572 @@ void FTaskProbeQueries::SampleNav(FQuery& Q, UWorld* World, APlayerController* P
 	const double Straight = FVector::Dist2D(From, To);
 	V->SetField(TEXT("length"), bAny ? Num(Length) : Null());
 	V->SetField(TEXT("detour"), bAny && Straight > 1.0 ? Num(Length / Straight) : Null());
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+// ---------------------------------------------------------------- scene composition (the grader)
+// frame, sight, shapes, coverage and silhouette (docs/task-probes.md, section 2.24): the plugin reads the scene;
+// every number a task reads is worked out of it by the checker (tools/task_check/scene.py).
+
+static constexpr int32 SceneCap = 64;  // boxes, or actors with shapes, a query reads at most: past that "capped"
+static constexpr int32 SceneRays = 512;  // traces a sample makes at most (frame, sight): past that every n-th point
+static constexpr int32 SilhouetteSize = 256;  // pixels square, the silhouette's render
+static constexpr int32 SilhouetteCap = 1024;  // primitives a silhouette draws at most
+static const double SceneLattice[3] = {-0.8, 0.0, 0.8};  // a box's lattice points, as fractions of its half sizes
+
+/** An oriented box as the grader reads one: {c, x, y, z} (a centre and three half-size axes, cm), and r for a shape. */
+static TSharedRef<FJsonObject> SceneBox(const FVector& C, const FVector& X, const FVector& Y, const FVector& Z, double R = -1.0)
+{
+	const TSharedRef<FJsonObject> B = MakeShared<FJsonObject>();
+	B->SetField(TEXT("c"), Arr({C.X, C.Y, C.Z}));
+	B->SetField(TEXT("x"), Arr({X.X, X.Y, X.Z}));
+	B->SetField(TEXT("y"), Arr({Y.X, Y.Y, Y.Z}));
+	B->SetField(TEXT("z"), Arr({Z.X, Z.Y, Z.Z}));
+	if (R >= 0.0)
+	{
+		B->SetNumberField(TEXT("r"), R);
+	}
+	return B;
+}
+
+/** A primitive drawn in game: registered in the world, visible, not hidden in game, its owner not hidden, with
+ *  something to render. */
+static bool SceneDrawn(const UPrimitiveComponent* P, const UWorld* World)
+{
+	if (!IsValid(P) || !P->IsRegistered() || P->GetWorld() != World || P->IsEditorOnly() || !P->SceneProxy)
+	{
+		return false;
+	}
+	const AActor* Owner = P->GetOwner();
+	return P->IsVisible() && !P->bHiddenInGame && !(Owner && Owner->IsHidden());
+}
+
+/** A local box (centre, half extents) under a component's transform: its centre and its three half axes in the world. */
+static void SceneOriented(const FTransform& T, const FVector& Centre, const FVector& Half, FVector& OutC, FVector Axes[3])
+{
+	OutC = T.TransformPosition(Centre);
+	Axes[0] = T.TransformVector(FVector(Half.X, 0.0, 0.0));
+	Axes[1] = T.TransformVector(FVector(0.0, Half.Y, 0.0));
+	Axes[2] = T.TransformVector(FVector(0.0, 0.0, Half.Z));
+}
+
+/** The drawn boxes of `Actors` (each drawn primitive's local bounds under its transform), as JSON and as their lattice
+ *  points; false past SceneCap boxes. */
+static bool SceneBoxes(const UWorld* World, const TArray<AActor*>& Actors, TArray<TSharedPtr<FJsonValue>>& OutBoxes, TArray<FVector>& OutPoints)
+{
+	for (const AActor* A : Actors)
+	{
+		TArray<UPrimitiveComponent*> Prims;
+		A->GetComponents<UPrimitiveComponent>(Prims);
+		for (const UPrimitiveComponent* P : Prims)
+		{
+			if (!SceneDrawn(P, World))
+			{
+				continue;
+			}
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (!Local.IsValid || Local.GetExtent().IsNearlyZero())
+			{
+				continue;
+			}
+			FVector C, Axes[3];
+			SceneOriented(P->GetComponentTransform(), Local.GetCenter(), Local.GetExtent(), C, Axes);
+			OutBoxes.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2])));
+			if (OutBoxes.Num() > SceneCap)
+			{
+				return false;
+			}
+			for (const double I : SceneLattice)
+			{
+				for (const double J : SceneLattice)
+				{
+					for (const double K : SceneLattice)
+					{
+						OutPoints.Add(C + Axes[0] * I + Axes[1] * J + Axes[2] * K);
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+/** At most SceneRays of `Points`, evenly picked. */
+static TArray<FVector> SceneThinned(const TArray<FVector>& Points)
+{
+	if (Points.Num() <= SceneRays)
+	{
+		return Points;
+	}
+	TArray<FVector> Out;
+	const double Step = (double)Points.Num() / SceneRays;
+	for (int32 i = 0; i < SceneRays; ++i)
+	{
+		Out.Add(Points[(int32)(i * Step)]);
+	}
+	return Out;
+}
+
+static TSharedRef<FJsonObject> SceneCapped()
+{
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetBoolField(TEXT("capped"), true);
+	return V;
+}
+
+static void SceneActors(UWorld* World, APlayerController* PC, const TSharedPtr<FJsonObject>& Def, const TCHAR* Key, TArray<AActor*>& Out)
+{
+	const TSharedPtr<FJsonObject>* SelObj = nullptr;
+	int32 Total = 0;
+	if (Def->TryGetObjectField(Key, SelObj) && SelObj->IsValid())
+	{
+		FindActors(World, PC, ParseSel(*SelObj), 0, MAX_int32, Out, Total);
+	}
+}
+
+void FTaskProbeQueries::SampleFrame(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// how the player's view frames what the select matches: its drawn boxes, the view as the grader projects with it,
+	// and how many of the boxes' lattice points in view a trace from the view finds hidden by anything but the actors
+	// selected and the pawn
+	Out.SetField(TEXT("value"), Null());
+	const APlayerCameraManager* View = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (!World || !View)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	TArray<TSharedPtr<FJsonValue>> Boxes;
+	TArray<FVector> Points;
+	if (!SceneBoxes(World, Found, Boxes, Points))
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Boxes.IsEmpty())
+	{
+		return;
+	}
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0)
+	{
+		return;
+	}
+	const FMinimalViewInfo& POV = View->GetCameraCacheView();
+	const FVector At = View->GetCameraLocation();
+	const FRotationMatrix M(View->GetCameraRotation());
+	const double Aspect = (double)SizeX / SizeY;
+	const TSharedRef<FJsonObject> Cam = MakeShared<FJsonObject>();
+	const FVector F = M.GetUnitAxis(EAxis::X), R = M.GetUnitAxis(EAxis::Y), U = M.GetUnitAxis(EAxis::Z);
+	Cam->SetField(TEXT("at"), Arr({At.X, At.Y, At.Z}));
+	Cam->SetField(TEXT("forward"), Arr({F.X, F.Y, F.Z}));
+	Cam->SetField(TEXT("right"), Arr({R.X, R.Y, R.Z}));
+	Cam->SetField(TEXT("up"), Arr({U.X, U.Y, U.Z}));
+	if (POV.ProjectionMode == ECameraProjectionMode::Orthographic)
+	{
+		Cam->SetField(TEXT("ortho"), Arr({POV.OrthoWidth / 2.0, POV.OrthoWidth / 2.0 / Aspect}));
+	}
+	else
+	{
+		// the horizontal field of view is kept (the engine's default axis constraint)
+		const double Tx = FMath::Tan(FMath::DegreesToRadians(View->GetFOVAngle()) / 2.0);
+		Cam->SetField(TEXT("tan"), Arr({Tx, Tx / Aspect}));
+	}
+	TArray<FVector> Seen;
+	for (const FVector& P : Points)
+	{
+		FVector2D Screen;
+		if (PC->ProjectWorldLocationToScreen(P, Screen, false) && Screen.X >= 0.0 && Screen.Y >= 0.0 && Screen.X <= SizeX && Screen.Y <= SizeY &&
+			FVector::DotProduct(P - At, F) > 0.0)
+		{
+			Seen.Add(P);
+		}
+	}
+	const TArray<FVector> Aimed = SceneThinned(Seen);
+	FCollisionQueryParams Params(FName(TEXT("TaskProbeFrame")), false);
+	Params.AddIgnoredActors(Found);
+	if (APawn* Pawn = PlayerPawn(PC))
+	{
+		Params.AddIgnoredActor(Pawn);
+	}
+	if (AActor* Target = View->GetViewTarget())
+	{
+		Params.AddIgnoredActor(Target);  // a camera actor the view runs through
+	}
+	int32 Hidden = 0;
+	for (const FVector& P : Aimed)
+	{
+		FHitResult Hit;
+		Hidden += World->LineTraceSingleByChannel(Hit, At, P, ECC_Visibility, Params) ? 1 : 0;
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetObjectField(TEXT("camera"), Cam);
+	V->SetArrayField(TEXT("boxes"), Boxes);
+	V->SetNumberField(TEXT("points"), Aimed.Num());
+	V->SetNumberField(TEXT("blocked"), Hidden);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleSight(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// traces from the point `from` to the lattice points of the drawn boxes of what `to` selects, and how many
+	// anything but those actors, the pawn and an actor `from` names blocks
+	Out.SetField(TEXT("value"), Null());
+	const TSharedPtr<FJsonObject>* FromObj = nullptr;
+	FVector From;
+	if (!World || !Q.Def->TryGetObjectField(TEXT("from"), FromObj) || !FromObj->IsValid() || !ResolvePoint(*FromObj, World, PC, 1, From))
+	{
+		return;
+	}
+	TArray<AActor*> Targets;
+	SceneActors(World, PC, Q.Def, TEXT("to"), Targets);
+	TArray<TSharedPtr<FJsonValue>> Boxes;
+	TArray<FVector> Points;
+	if (!SceneBoxes(World, Targets, Boxes, Points))
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Boxes.IsEmpty())
+	{
+		return;
+	}
+	FCollisionQueryParams Params(FName(TEXT("TaskProbeSight")), false);
+	Params.AddIgnoredActors(Targets);
+	if (APawn* Pawn = PlayerPawn(PC))
+	{
+		Params.AddIgnoredActor(Pawn);
+	}
+	const TSharedPtr<FJsonObject>* SourceObj = nullptr;
+	if ((*FromObj)->TryGetObjectField(TEXT("actor"), SourceObj) && SourceObj->IsValid())
+	{
+		TArray<AActor*> Source;
+		int32 Total = 0;
+		FindActors(World, PC, ParseSel(*SourceObj), 1, 1, Source, Total);
+		Params.AddIgnoredActors(Source);
+	}
+	const TArray<FVector> Aimed = SceneThinned(Points);
+	int32 Hidden = 0;
+	for (const FVector& P : Aimed)
+	{
+		FHitResult Hit;
+		Hidden += World->LineTraceSingleByChannel(Hit, From, P, ECC_Visibility, Params) ? 1 : 0;
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetNumberField(TEXT("rays"), Aimed.Num());
+	V->SetNumberField(TEXT("blocked"), Hidden);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+/** An actor's collision shapes: each primitive that collides (query or physics, not set to ignore every channel), its
+ *  body's simple shapes (a box, a sphere, a capsule: a segment along its Z swept by its radius; a convex or tapered
+ *  one as its box), or with none its local bounds as a box. */
+static void SceneShapes(const UWorld* World, const AActor* A, TArray<TSharedPtr<FJsonValue>>& Out)
+{
+	TArray<UPrimitiveComponent*> Prims;
+	A->GetComponents<UPrimitiveComponent>(Prims);
+	for (UPrimitiveComponent* P : Prims)
+	{
+		if (!IsValid(P) || !P->IsRegistered() || P->GetWorld() != World || !P->IsCollisionEnabled())
+		{
+			continue;
+		}
+		bool bResponds = false;
+		for (int32 c = 0; c < ECC_MAX && !bResponds; ++c)
+		{
+			bResponds = P->GetCollisionResponseToChannel((ECollisionChannel)c) != ECR_Ignore;
+		}
+		if (!bResponds)
+		{
+			continue;
+		}
+		const FTransform T = P->GetComponentTransform();
+		const FVector S = T.GetScale3D().GetAbs();
+		UBodySetup* Body = P->GetBodySetup();  // not a const call
+		const FKAggregateGeom* Geom = Body ? &Body->AggGeom : nullptr;
+		const int32 Before = Out.Num();
+		if (Geom)
+		{
+			for (const FKBoxElem& E : Geom->BoxElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				FVector C, Axes[3];
+				SceneOriented(ET, FVector::ZeroVector, FVector(E.X, E.Y, E.Z) / 2.0, C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+			for (const FKSphereElem& E : Geom->SphereElems)
+			{
+				const FVector C = T.TransformPosition(E.Center);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, E.Radius * S.GetMax())));
+			}
+			for (const FKSphylElem& E : Geom->SphylElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				const double R = E.Radius * FMath::Max(S.X, S.Y);
+				const FVector Half = ET.TransformVector(FVector(0.0, 0.0, E.Length / 2.0));
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(ET.GetLocation(), Half, FVector::ZeroVector, FVector::ZeroVector, R)));
+			}
+			for (const FKConvexElem& E : Geom->ConvexElems)
+			{
+				const FBox Local = E.ElemBox;
+				if (!Local.IsValid)
+				{
+					continue;
+				}
+				const FTransform ET = E.GetTransform() * T;
+				FVector C, Axes[3];
+				SceneOriented(ET, Local.GetCenter(), Local.GetExtent(), C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+			for (const FKTaperedCapsuleElem& E : Geom->TaperedCapsuleElems)
+			{
+				const FTransform ET = E.GetTransform() * T;
+				const double R = FMath::Max(E.Radius0, E.Radius1);
+				FVector C, Axes[3];
+				SceneOriented(ET, FVector::ZeroVector, FVector(R, R, E.Length / 2.0 + R), C, Axes);
+				Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+			}
+		}
+		if (Out.Num() == Before)
+		{
+			const FBox Local = P->CalcBounds(FTransform::Identity).GetBox();
+			if (!Local.IsValid)
+			{
+				continue;
+			}
+			FVector C, Axes[3];
+			SceneOriented(T, Local.GetCenter(), Local.GetExtent(), C, Axes);
+			Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+		}
+	}
+}
+
+/** An actor with no collision at all (one the game makes solid by its own code): each drawn mesh (visible, not hidden
+ *  in game, its owner not hidden) by its local bounds as a box, turned with it. */
+static void SceneDrawnShapes(const UWorld* World, const AActor* A, TArray<TSharedPtr<FJsonValue>>& Out)
+{
+	if (A->IsHidden())
+	{
+		return;
+	}
+	TArray<UMeshComponent*> Meshes;
+	A->GetComponents<UMeshComponent>(Meshes);
+	for (UMeshComponent* M : Meshes)
+	{
+		if (!IsValid(M) || !M->IsRegistered() || M->GetWorld() != World || !M->IsVisible() || M->bHiddenInGame)
+		{
+			continue;
+		}
+		const FBox Local = M->CalcBounds(FTransform::Identity).GetBox();
+		if (!Local.IsValid)
+		{
+			continue;
+		}
+		FVector C, Axes[3];
+		SceneOriented(M->GetComponentTransform(), Local.GetCenter(), Local.GetExtent(), C, Axes);
+		Out.Add(MakeShared<FJsonValueObject>(SceneBox(C, Axes[0], Axes[1], Axes[2], 0.0)));
+	}
+}
+
+void FTaskProbeQueries::SampleShapes(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// each actor the select matches (one attached under another match is part of it) with its collision shapes; one
+	// with none at all, with its drawn meshes' boxes
+	Out.SetField(TEXT("value"), Null());
+	if (!World)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	const TSet<AActor*> Matched(Found);
+	TArray<TSharedPtr<FJsonValue>> Objects;
+	for (AActor* A : Found)
+	{
+		bool bUnder = false;
+		for (AActor* Up = A->GetAttachParentActor(); Up && !bUnder; Up = Up->GetAttachParentActor())
+		{
+			bUnder = Matched.Contains(Up);
+		}
+		if (bUnder)
+		{
+			continue;
+		}
+		TArray<TSharedPtr<FJsonValue>> Shapes;
+		SceneShapes(World, A, Shapes);
+		TArray<AActor*> Attached;
+		A->GetAttachedActors(Attached, true, true);
+		for (const AActor* Child : Attached)
+		{
+			if (!Matched.Contains(const_cast<AActor*>(Child)))
+			{
+				SceneShapes(World, Child, Shapes);
+			}
+		}
+		if (Shapes.IsEmpty())
+		{
+			SceneDrawnShapes(World, A, Shapes);
+			for (const AActor* Child : Attached)
+			{
+				if (!Matched.Contains(const_cast<AActor*>(Child)))
+				{
+					SceneDrawnShapes(World, Child, Shapes);
+				}
+			}
+		}
+		if (Shapes.IsEmpty())
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("id"), A->GetPathName());
+		Row->SetArrayField(TEXT("shapes"), Shapes);
+		Objects.Add(MakeShared<FJsonValueObject>(Row));
+		if (Objects.Num() > SceneCap)
+		{
+			Out.SetObjectField(TEXT("value"), SceneCapped());
+			return;
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetArrayField(TEXT("objects"), Objects);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleCoverage(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// the illuminance the light query reads (IlluminanceAt) at each point of a grid x grid lattice over a box at a height
+	Out.SetField(TEXT("value"), Null());
+	const TArray<TSharedPtr<FJsonValue>>* Box = nullptr;
+	double Height = 0.0, GridN = 6.0;
+	if (!World || !Q.Def->TryGetArrayField(TEXT("box"), Box) || Box->Num() != 4 || !Q.Def->TryGetNumberField(TEXT("height"), Height))
+	{
+		return;
+	}
+	double V4[4];
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (!(*Box)[i].IsValid() || !(*Box)[i]->TryGetNumber(V4[i]))
+		{
+			return;
+		}
+	}
+	Q.Def->TryGetNumberField(TEXT("grid"), GridN);
+	const int32 Grid = FMath::Clamp(FMath::RoundToInt(GridN), 2, 16);
+	TArray<TSharedPtr<FJsonValue>> Lux;
+	for (int32 i = 0; i < Grid; ++i)
+	{
+		for (int32 j = 0; j < Grid; ++j)
+		{
+			const FVector P(V4[0] + (V4[2] - V4[0]) * j / (Grid - 1), V4[1] + (V4[3] - V4[1]) * i / (Grid - 1), Height);
+			double Local, Directional, Sky;
+			int32 Lit;
+			Lux.Add(Num(IlluminanceAt(World, PC, P, Local, Directional, Sky, Lit)));
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetArrayField(TEXT("lux"), Lux);
+	Out.SetObjectField(TEXT("value"), V);
+}
+
+void FTaskProbeQueries::SampleSilhouette(FQuery& Q, UWorld* World, APlayerController* PC, FJsonObject& Out)
+{
+	// what the select matches drawn alone (FDrawnRender) from the player's view, in a square view twice as wide and
+	// high as the view's: a pixel is drawn where an opaque surface is, or a translucent one shows
+	Out.SetField(TEXT("value"), Null());
+	const APlayerCameraManager* View = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (!World || !View)
+	{
+		return;
+	}
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0)
+	{
+		return;
+	}
+	TArray<AActor*> Found;
+	SceneActors(World, PC, Q.Def, TEXT("select"), Found);
+	TArray<UPrimitiveComponent*> Show;
+	for (const AActor* A : Found)
+	{
+		TArray<UPrimitiveComponent*> Prims;
+		A->GetComponents<UPrimitiveComponent>(Prims);
+		for (UPrimitiveComponent* P : Prims)
+		{
+			if (SceneDrawn(P, World))
+			{
+				Show.AddUnique(P);
+			}
+		}
+	}
+	if (Show.Num() > SilhouetteCap)
+	{
+		Out.SetObjectField(TEXT("value"), SceneCapped());
+		return;
+	}
+	if (Show.IsEmpty())
+	{
+		return;
+	}
+	if (!DrawnRender.IsValid())
+	{
+		DrawnRender = MakeUnique<FDrawnRender>();
+	}
+	const FMinimalViewInfo& POV = View->GetCameraCacheView();
+	const double Aspect = (double)SizeX / SizeY;
+	const bool bOrtho = POV.ProjectionMode == ECameraProjectionMode::Orthographic;
+	// the view's half extents (tangents, or half sizes) and the square render's: twice the larger of them
+	const double Hx = bOrtho ? POV.OrthoWidth / 2.0 : FMath::Tan(FMath::DegreesToRadians(View->GetFOVAngle()) / 2.0);
+	const double Hy = Hx / Aspect;
+	const double Half = 2.0 * FMath::Max(Hx, Hy);
+	FDrawnView DV;
+	DV.Location = View->GetCameraLocation();
+	DV.Rotation = View->GetCameraRotation();
+	DV.Width = bOrtho ? 2.0 * Half : 0.0;
+	DV.Fov = bOrtho ? 0.0 : FMath::RadiansToDegrees(2.0 * FMath::Atan(Half));
+	const int32 N = SilhouetteSize;
+	TArray<TArray<FLinearColor>> Lit;
+	if (!DrawnRender->Render(World, Show, {DV}, N, SCS_SceneColorSceneDepth, Lit))
+	{
+		return;  // nothing renders (-nullrhi)
+	}
+	// the view's frame in the render: its middle Hx/Half by Hy/Half (row 0 at the top)
+	const double Fw = N * Hx / Half, Fh = N * Hy / Half, X0 = (N - Fw) / 2.0, Y0 = (N - Fh) / 2.0;
+	int64 Inside = 0, Outside = 0;
+	int32 LoX = N, LoY = N, HiX = -1, HiY = -1;
+	for (int32 y = 0; y < N; ++y)
+	{
+		for (int32 x = 0; x < N; ++x)
+		{
+			const FLinearColor& C = Lit[0][y * N + x];
+			const double Depth = C.A;
+			if (!(FMath::IsFinite(Depth) && Depth < DrawnBackground) && Luminance(C.R, C.G, C.B) <= DrawnFaint)
+			{
+				continue;
+			}
+			LoX = FMath::Min(LoX, x);
+			HiX = FMath::Max(HiX, x);
+			LoY = FMath::Min(LoY, y);
+			HiY = FMath::Max(HiY, y);
+			if (x + 0.5 >= X0 && x + 0.5 < X0 + Fw && y + 0.5 >= Y0 && y + 0.5 < Y0 + Fh)
+			{
+				++Inside;
+			}
+			else
+			{
+				++Outside;
+			}
+		}
+	}
+	const TSharedRef<FJsonObject> V = MakeShared<FJsonObject>();
+	V->SetNumberField(TEXT("pixels"), (double)Inside);
+	V->SetNumberField(TEXT("outside"), (double)Outside);
+	V->SetField(TEXT("bbox"), HiX >= 0 ? Arr({(LoX - X0) / Fw, (LoY - Y0) / Fh, (HiX + 1 - X0) / Fw, (HiY + 1 - Y0) / Fh}) : Null());
+	V->SetField(TEXT("size"), Arr({Fw, Fh}));
+	V->SetNumberField(TEXT("primitives"), Show.Num());
 	Out.SetObjectField(TEXT("value"), V);
 }
 

@@ -43,6 +43,7 @@ class Report:
 
 # ---- a small JSON Schema subset validator (type, required, properties, additionalProperties: false, minProperties,
 # ---- enum, const, pattern, minLength, minimum, items, minItems, $ref "#/$defs/...") --------------------------------
+import task_rounds  # noqa: E402  (tools/task_rounds.py, beside this file)
 import task_rubric  # noqa: E402
 import task_strength  # noqa: E402  (tools/task_strength.py, beside this file)
 from writer_checks import _is, check_schema, check_errors, score_errors, task_checks
@@ -406,7 +407,7 @@ def git_out(*args, input=None):
 
 
 # ---- the creation sessions read row by row, and the third party's files credited and listed ---------------------------
-# The same rules the Lab holds a game to (it shares no code with this factory): every rule here is an error.
+# The same rules the grader holds a game to (it shares no code with this factory): every rule here is an error.
 SESSION_FILES = ('History/sessions/messages.jsonl', 'History/sessions/actions.jsonl')
 # A session's tool calls may start before its first message or end after its last by at most this much: a turn's
 # reply is written when the turn ends, so its own tool calls fall inside; the hour covers a turn cut short.
@@ -667,7 +668,7 @@ PACK_FOLDERS = ('fab', 'thirdparty', 'third_party', 'third-party', 'marketplace'
 
 
 def check_third_party(rep, area, v, data):
-    """Full variant: the game's third-party content (the same rules as the Lab's): every third-party asset of
+    """Full variant: the game's third-party content (the same rules as the grader's): every third-party asset of
     assets.manifest.json named in UEProject/Docs/ThirdPartyNotices.md, every vendor a content file's path names credited
     there, and every pack folder, file naming a vendor and licence file covered by a listed asset. All errors."""
     assets = data.get('assets') if isinstance(data, dict) and isinstance(data.get('assets'), list) else []
@@ -909,7 +910,7 @@ def platform_of(folder):
     return {'platform': 'mobile' if orientation else 'desktop', 'orientation': orientation, 'width': width, 'height': height}
 
 
-# ---- a mobile game's own rules (rule `mobile`; mobile-game skill; the Lab's format holds a mobile dataset to the same) --
+# ---- a mobile game's own rules (rule `mobile`; mobile-game skill; the grader's format holds a mobile dataset to the same) --
 # What UE 5.7 itself uses for an Android setting the project leaves out (Engine/Config/BaseEngine.ini): the editor
 # drops a setting put back to its default, so a missing key is read as this, never as wrong.
 ANDROID_DEFAULTS = {'Orientation': 'SensorLandscape', 'bBuildForArm64': 'true', 'bBuildForX8664': 'false',
@@ -923,7 +924,7 @@ DESKTOP_ONLY_RENDERING = (('r.DynamicGlobalIlluminationMethod', '1', 'Lumen glob
                           ('r.ReflectionMethod', '1', 'Lumen reflections'),
                           ('r.Shadow.Virtual.Enable', '1', 'virtual shadow maps'),
                           ('r.RayTracing', 'true', 'ray tracing'), ('r.Nanite', '1', 'Nanite'))
-# the renderer a mobile game's plays are launched with is the tools' choice, never a task play's (the Lab's
+# the renderer a mobile game's plays are launched with is the tools' choice, never a task play's (the grader's
 # MOBILE_DENIED_ARGS)
 MOBILE_DENIED_PLAY_ARGS = {'es31', 'featureleveles31', 'featureleveles3_1', 'sm5', 'sm6', 'vulkan', 'opengl', 'd3d11',
                            'd3d12', 'dx11', 'dx12'}
@@ -1023,7 +1024,7 @@ GRADER_KEYS = ('milestones', 'rubric')  # the grader's half of a task, with seed
 
 
 # A task play's command-line flags (docs/task-probes.md, section 1.1): never the checker's own.
-# a value may be a folder under the copy's Saved, {saved} and its subfolders (-DTPlates={saved}/Plates; Lab game
+# a value may be a folder under the copy's Saved, {saved} and its subfolders (-DTPlates={saved}/Plates; grader game
 # grader 1.24.0): the checker writes the copy's own Saved folder in its place, where a files measure reads it
 PLAY_ARG = re.compile(r'^-([A-Za-z][A-Za-z0-9]{0,40})(=([A-Za-z0-9_.:=,-]{1,60}|\{saved\}(/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}){0,6}))?$')
 DENIED_PLAY_ARGS = {'execcmds', 'run', 'nullrhi', 'log', 'unattended', 'renderoffscreen', 'resx', 'resy', 'benchmark',
@@ -1174,7 +1175,7 @@ def measure_errors(n, measure):
             and not 0 <= window[0] < window[1] <= PLAY_SECONDS:
         errs.append(f'check {n}: a window is [t0, t1] with 0 <= t0 < t1 <= {PLAY_SECONDS}')
     to_angle, to_axis = measure.get('to_angle'), measure.get('to_axis')
-    if measure.get('signed') and to_angle is None:  # (Lab game grader 1.28.0)
+    if measure.get('signed') and to_angle is None:  # (the grader)
         errs.append(f'check {n}: `signed` goes with `to_angle`: the angle\'s signed distance to it')
     if probe == 'spawns' and measure.get('near') is not None and field == 'destroyed':
         errs.append(f'check {n}: a spawns `near` keeps the actors spawned near it: it reads `spawned` or `salvos`')
@@ -1240,7 +1241,7 @@ FILES_NOT_READ = ('TaskProbe', 'GameEnv', 'GameEnvCache', 'GameEnvPackage', 'Log
 
 
 def files_errors(n, measure):
-    """A files measure's rules beyond the schema (Lab game grader 1.24.0), for check `n`: its glob is under Saved but
+    """A files measure's rules beyond the schema (the grader), for check `n`: its glob is under Saved but
     never the checker's or the engine's own folders there (FILES_NOT_READ); lines and number read a `match`, number's
     with a capture group; `match` goes only with those, `agg` only with number, `size` only with pictures."""
     errs, field = [], measure.get('field')
@@ -1356,11 +1357,11 @@ def task_play_errors(n, play, plays):
 
 
 def captures(value):
-    """Whether a measure or a play's inputs make the probe render a capture of its own: a `drawn` measure, an actors
-    or components measure of `lit` or `glow` (read as rendered), or a select anywhere in it with `has.lit`."""
+    """Whether a measure or a play's inputs make the probe render a capture of its own: a `drawn` or (grader) `silhouette` measure, an actors or components measure of `lit` or `glow` (read as rendered), or a
+    select anywhere in it with `has.lit`."""
     if isinstance(value, dict):
-        if value.get('probe') == 'drawn' or (value.get('probe') in ('actors', 'components')
-                                             and value.get('field') in ('lit', 'glow')):
+        if value.get('probe') in ('drawn', 'silhouette') or (
+                value.get('probe') in ('actors', 'components') and value.get('field') in ('lit', 'glow')):
             return True
         if isinstance(value.get('has'), dict) and value['has'].get('lit') is True:
             return True
@@ -1392,12 +1393,12 @@ SEEN_RECT = 0.02   # a seen rect's least width and height, in frame fractions
 
 def is_seen(c):
     """Whether check `c` is a `seen` probe: text a model reads from a screenshot, a visual check that goes with the
-    judges wherever checks are counted or switched (the Lab grader's checks.visual), never a deterministic probe."""
+    judges wherever checks are counted or switched (the grader grader's checks.visual), never a deterministic probe."""
     return c.get('kind') == 'probe' and isinstance(c.get('measure'), dict) and c['measure'].get('probe') == 'seen'
 
 
 def seen_errors(n, measure, play):
-    """A seen measure's rules beyond the schema, for check `n` (docs/task-probes.md, section 2.22; the Lab's dataset
+    """A seen measure's rules beyond the schema, for check `n` (docs/task-probes.md, section 2.22; the grader's dataset
     format probe_rules and grader checks.SeenMeasure, with their messages): it reads named shots (`shot` inputs) of its
     own task play, never of look, drive or editor; a rect is at least SEEN_RECT of the frame each way; `match` is
     given exactly when it reads text, and compiles; a list of shots reads a number or a clock, with an `agg`, and
@@ -1431,8 +1432,8 @@ def seen_errors(n, measure, play):
     return errs
 
 
-# (Lab game grader 1.51.0) the measures a play samples and probes.measured reads, so a given may name one
-RUNTIME_PROBES = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "light", "grading", "spawns",
+# (the grader) the measures a play samples and probes.measured reads, so a given may name one
+RUNTIME_PROBES = ("pawn", "camera", "actors", "widgets", "components", "pieces", "screen", "frames", "light", "grading", "spawns",
                   "log", "audio", "ground", "ui", "drawn", "world", "render", "pad", "nav", "heard", "ended", "aim")
 
 
@@ -1444,12 +1445,20 @@ def measure_shape_errors(n, measure):
     or count when it reads its signature, regular expressions that compile and a select rect with x0 < x1 and y0 < y1;
     and measure_errors."""
     errs, probe = [], measure.get('probe')
-    if probe == 'aim':  # (Lab game grader 1.51.0)
+    if probe == 'aim':  # (the grader)
         if (measure.get('field') != 'out_of_arc') != (measure.get('target') is not None):
             errs.append(f'check {n}: an aim measure takes a `target` exactly when its field is in_arc or on_target')
         reach = measure.get('reach')
         if isinstance(reach, list) and len(reach) == 2 and not 0 <= reach[0] < reach[1]:
             errs.append(f"check {n}: an aim measure's reach is [near, far] cm with 0 <= near < far")
+    if probe == 'frames':
+        for key in ('rect', 'against'):
+            bounds = measure.get(key)
+            if isinstance(bounds, list) and len(bounds) == 4 and not (
+                    bounds[0] < bounds[2] and bounds[1] < bounds[3]):
+                errs.append(f'check {n}: a frames {key} needs x0 < x1 and y0 < y1')
+        if measure.get('field') == 'gap' and measure.get('against') is None:
+            errs.append(f'check {n}: a frames gap needs an against rectangle')
     if probe == 'screen':
         rect = measure.get('rect')
         if isinstance(rect, list) and len(rect) == 4 and not (rect[0] < rect[2] and rect[1] < rect[3]):
@@ -1483,7 +1492,7 @@ def measure_shape_errors(n, measure):
             errs.append(f'check {n}: a ui signature is read with `agg` changes, any, all or count')
         if measure.get('join') is not None and measure.get('field') != 'text':
             errs.append(f"check {n}: a ui measure's `join` joins text elements: its field is text")
-        if (measure.get('field') == 'shows_count') != (measure.get('count_of') is not None):  # (Lab game grader 1.46.0)
+        if (measure.get('field') == 'shows_count') != (measure.get('count_of') is not None):  # (the grader)
             errs.append(f'check {n}: a ui measure takes `count_of` exactly when its field is shows_count')
         if measure.get('tolerance') is not None and measure.get('field') != 'shows_count':
             errs.append(f"check {n}: a ui measure's `tolerance` is a shows_count's")
@@ -1523,7 +1532,7 @@ def event_errors(n, event):
 
 
 def since_errors(n, measure):
-    """A measure's `since` event's rules beyond the schema, for check `n` (Lab game grader 1.15.0): event_errors."""
+    """A measure's `since` event's rules beyond the schema, for check `n` (the grader): event_errors."""
     return event_errors(n, measure.get('since'))
 
 
@@ -1533,7 +1542,7 @@ WHEN_FIELDS = {'widgets': ('count', 'visible'), 'actors': ('count', 'x', 'y', 'z
 
 
 def when_errors(n, pname, inputs):
-    """A shot's `when` rules beyond the schema, for check `n`'s play `pname` (Lab game grader 1.16.0): the probe reads
+    """A shot's `when` rules beyond the schema, for check `n`'s play `pname` (the grader): the probe reads
     the event itself every frame from the shot's `t`, so its measure reads widgets count or visible, or actors count,
     x, y, z, hidden or a prop: member, with no to_angle or to_axis and no lit part (has.lit) in its select; and it
     keeps every rule of an event (event_errors)."""
@@ -1557,6 +1566,70 @@ def when_errors(n, pname, inputs):
     return errs
 
 
+
+RELATION_UNSAMPLED = ('log', 'seen', 'track', 'agree', 'contact', 'asset', 'files', 'heard', 'ended', 'trace')
+RELATION_AUDIO = ("sounds", "repeats", "waves")
+
+def relation_errors(n, measure):
+    """A track or agree measure's rules beyond the schema (the grader): its `window` [t0, t1] with
+    0 <= t0 < t1 <= PLAY_SECONDS; an agree measure's a and b each a measure the play samples (never log, seen, track
+    or agree, nor audio's sounds, repeats or waves), with no window, at, agg or since of their own."""
+    errs = []
+    window = measure.get('window')
+    if isinstance(window, list) and len(window) == 2 and all(isinstance(v, (int, float)) for v in window) \
+            and not 0 <= window[0] < window[1] <= PLAY_SECONDS:
+        errs.append(f'check {n}: a window is [t0, t1] with 0 <= t0 < t1 <= {PLAY_SECONDS}')
+    if measure.get('probe') == 'track' and measure.get('reduce') != 'unsupported_at_rest' \
+            and (measure.get('allow') is not None or measure.get('depth') is not None):
+        errs.append(f'check {n}: allow and depth go only with reduce unsupported_at_rest')
+    if measure.get('probe') != 'agree':
+        return errs
+    for side in ('a', 'b'):
+        m = measure.get(side) if isinstance(measure.get(side), dict) else {}
+        if m.get('probe') in RELATION_UNSAMPLED or (m.get('probe') == 'audio' and m.get('field') in RELATION_AUDIO):
+            errs.append(f"check {n}: an agree measure's {side} is a measure the play samples (never log, seen, track "
+                        "or agree, nor audio's sounds, repeats or waves)")
+        own = [k for k in ('window', 'at', 'agg', 'since') if m.get(k) is not None]
+        if own:
+            errs.append(f"check {n}: an agree measure's {side} takes no {', '.join(own)} of its own: it is read sample "
+                        'by sample')
+    return errs
+
+
+def scene_errors(n, probe, field, measure):
+    """A scene composition measure's rules beyond the schema (the grader): a spacing measure takes `plane`
+    exactly when it reads mirror and `box` exactly when it reads inside, a coverage measure `above` exactly when it
+    reads share, and a box [x0, y0, x1, y1] has x0 < x1 and y0 < y1."""
+    errs = []
+    if probe == 'spacing':
+        if (field == 'mirror') != (measure.get('plane') is not None):
+            errs.append(f'check {n}: a spacing measure takes `plane` exactly when its field is mirror')
+        if (field == 'inside') != (measure.get('box') is not None):
+            errs.append(f'check {n}: a spacing measure takes `box` exactly when its field is inside')
+    if probe == 'coverage' and (field == 'share') != (measure.get('above') is not None):
+        errs.append(f'check {n}: a coverage measure takes `above` exactly when its field is share')
+    box = measure.get('box')
+    if probe in ('spacing', 'coverage') and isinstance(box, list) and len(box) == 4 and \
+            not (box[0] < box[2] and box[1] < box[3]):
+        errs.append(f'check {n}: a {probe} box is [x0, y0, x1, y1] with x0 < x1 and y0 < y1')
+    return errs
+
+
+def contact_errors(n, measure):
+    """A contact measure's rules beyond the schema (the grader): gap_at needs `since` (the moment it is read
+    at) and `b` a select, and takes no window; `since` goes only with gap_at."""
+    errs = []
+    gap_at = measure.get('field') == 'gap_at'
+    b = measure.get('b') if isinstance(measure.get('b'), dict) else {}
+    if gap_at and (measure.get('since') is None or b.get('static')):
+        errs.append(f"check {n}: a contact measure's gap_at needs `since` (the moment it is read at) and `b` a select")
+    if gap_at and measure.get('window') is not None:
+        errs.append(f"check {n}: a contact measure's gap_at is read around its event, with no window")
+    if not gap_at and measure.get('since') is not None:
+        errs.append(f'check {n}: a contact measure takes `since` only with gap_at')
+    return errs
+
+
 def probe_errors(c, seed, ref, plays):
     """A probe check's rules beyond the schema (docs/task-probes.md):
     asset measures only with play "editor" and trace measures only with play "trace"; an asset measure's select takes
@@ -1576,6 +1649,10 @@ def probe_errors(c, seed, ref, plays):
     measure = c.get('measure') if isinstance(c.get('measure'), dict) else {}
     expect = c.get('expect') if isinstance(c.get('expect'), dict) else {}
     probe = measure.get('probe')
+    if probe in ('track', 'agree', 'contact'):
+        errs.extend(relation_errors(n, measure))
+    if probe == 'contact':
+        errs.extend(contact_errors(n, measure))
     pname = play if isinstance(play, str) else (play.get('name') if isinstance(play, dict) else None)
     if (probe == 'asset') != (pname == 'editor'):
         errs.append(f'check {n}: asset measures are taken by the editor pass (play "editor"), and it takes nothing else')
@@ -1596,6 +1673,7 @@ def probe_errors(c, seed, ref, plays):
     if probe == 'pieces' and measure.get('field') in PIECE_TRIANGLES and not rel:
         errs.append(f'check {n}: how many triangles a fair build draws depends on the meshes it chose, so a pieces '
                     "measure's triangles threshold is calibrated or relative to the start, never a literal value")
+    errs.extend(scene_errors(n, probe, measure.get('field'), measure))
     if measure.get('field') in NEVER_LITERAL.get(probe, ()) and not rel:
         errs.append(f"check {n}: a {probe} measure's {measure.get('field')} depends on what a build chose, so its "
                     'threshold is calibrated or relative to the start, never a literal value')
@@ -1605,7 +1683,7 @@ def probe_errors(c, seed, ref, plays):
     errs.extend(measure_shape_errors(n, measure))
     errs.extend(since_errors(n, measure))
     given = c.get('given') if isinstance(c.get('given'), dict) else None
-    if given is not None and isinstance(given.get('measure'), dict):  # (Lab game grader 1.51.0) read in the same play
+    if given is not None and isinstance(given.get('measure'), dict):  # (the grader) read in the same play
         errs.extend(measure_shape_errors(n, given['measure']))
         if given['measure'].get('probe') not in RUNTIME_PROBES:
             errs.append(f"check {n}: a given is read from the check's play, so its measure is one a play samples, "
@@ -1674,6 +1752,11 @@ def task_semantic_errors(t):
                 errs.append(f'check {n}: a before/after judge needs a seed')
             if k == 'judge' and c.get('reference') and not ref:
                 errs.append(f'check {n}: a reference judge needs seed.reference')
+            if k == 'source_absent':
+                try:
+                    re.compile(c.get('pattern') or '')
+                except re.error as e:
+                    errs.append(f"check {n}: {c.get('pattern')!r} isn't a regular expression ({e})")
             if n in seen:
                 errs.append(f'check {n} is named twice')
             missing = [x for x in (c.get('needs') or []) if x not in seen]
@@ -1681,7 +1764,25 @@ def task_semantic_errors(t):
                 errs.append(f'check {n} needs {missing}, which come later or do not exist')
             seen.add(n)
     return errs + play_after_errors(checks) + play_continues_errors(checks) + render_errors(checks) \
-        + looks_judge_errors(t)
+        + looks_judge_errors(t) + round_errors(checks)
+
+
+def round_errors(checks):
+    """Hidden seeded rounds (tools/task_rounds.py, docs/task-probes.md): a play's rounds and its "$name" values agree,
+    every round it can draw is a valid play (the schema's TaskPlay and task_play_errors), and a rounds play is a probe's
+    alone, which no other play runs after or continues."""
+    def valid_play(n, play):
+        return [*check_schema(play, {"$ref": "#/$defs/TaskPlay"}, SCHEMAS["game-task"]), *task_play_errors(n, play, {})]
+
+    found = task_rounds.task_errors(checks, valid_play)
+    rounded = {c["play"]["name"] for c in checks if c.get("kind") == "probe" and isinstance(c.get("play"), dict)
+               and c["play"].get("rounds") is not None}
+    for c in checks:
+        for p in [c.get("play"), *((c.get("plays") or []) if c.get("kind") == "judge" else [])]:
+            if isinstance(p, dict) and p.get("continues") in rounded:
+                found.append(f"task play {p.get('name')} continues {p['continues']}, a play with rounds: each round "
+                             "is its own launch, so no play continues one")
+    return found
 
 
 LOOKS_JUDGE = 'looks_as_asked'     # the one judge of the brief's looks (write-tasks section 5)
@@ -1736,7 +1837,7 @@ def looks_judge_errors(t):
 
 
 def play_after_errors(checks):
-    """A task play's `after` (docs/task-probes.md 1.1; the Lab grader's checks.play_order): every name it lists is a task
+    """A task play's `after` (docs/task-probes.md 1.1; the grader grader's checks.play_order): every name it lists is a task
     play of the task (a probe's play or a judge's own plays; never look, drive, editor or trace), never the play
     itself, and the plays never wait on each other in a cycle."""
     after = {}
@@ -2049,7 +2150,7 @@ def check_task(rep, a, label, t, game, has_commit):
         rep.error(a, f'{label}: {e}')
     for e in task_semantic_errors(t)[:5]:
         rep.error(a, f'{label}: {e}')
-    for e in task_rubric.errors(t)[:5]:  # the buyer's rubric, as the Lab's game grader 1.45.0 holds it
+    for e in task_rubric.errors(t)[:5]:  # the rubric's rubric, as the grader holds it
         rep.error(a, f'{label}: {e}')
     for w in task_rubric.warnings(t):
         rep.warn(a, f'{label}: {w}')
@@ -2066,7 +2167,12 @@ def check_task(rep, a, label, t, game, has_commit):
     for e in thread_errors(t, len(outcome_probes(t))):
         rep.error(a, f'{label}: {e} (write-tasks section 1: only long threads of multiple edits)')
     report_task_bar(rep, a, label, task_size_errors(t))
-    report_strength(rep, a, label, task_strength.errors(t))
+    start, repo = (t.get('seed') or {}).get('commit'), OPTS.get('repo')
+
+    def in_start(word):  # the start commit's files hold the word: the game already has it (task_strength)
+        return bool(repo and start and (has_commit is None or has_commit(start))
+                    and _git(repo, 'grep', '-q', '-F', '-e', word, start, '--').returncode == 0)
+    report_strength(rep, a, label, task_strength.errors(t, in_start if repo else None))
     if judged:
         rep.note(a, f'{label}: required judge check(s) {judged}: only the judge of the brief\'s looks is required '
                     '(`looks_as_asked`); other judges should be "required": false quality checks')
@@ -2146,6 +2252,7 @@ def check_repo_tasks(rep, repo, files=None):
     if not paths:
         rep.error(a, f'no task files in Tasks/ on {ref} (a game ships at least one; about 10 recommended)')
         return
+    OPTS['repo'] = repo  # check_task reads names in a task's start commit (task_strength.unstated_selects)
     known, current, levels, tags = {}, {'stem': ''}, {}, {}
     try:
         mobile = read_platform(repo) is not None   # a mobile game: its plays never choose the renderer
@@ -2661,13 +2768,13 @@ def check_repo(rep, repo):
 
 def check_rules(rep, repo, files):
     """The game contract and the sound rule (the owner's decisions of 2026-11-11): every game not yet submitted, a
-    game in progress too, meets them before it is packaged; games already approved in the Lab are not re-validated."""
+    game in progress too, meets them before it is packaged; games already approved in the grader are not re-validated."""
     check_contract(rep, repo, files)
     check_sound(rep, repo, files)
     check_mobile(rep, repo, files)
 
 
-# ---- the contract on a game with combat (Lab docs/planning/2026-11-11_game-contact-checks/spec.md section 11.1):
+# ---- the contract on a game with combat (grader docs/planning/2026-11-11_game-contact-checks/spec.md section 11.1):
 # ---- damage through the engine's damage interface, key gameplay state in reflected UPROPERTY members -----------------
 HEALTH_WORDS = {'health', 'hp', 'hitpoints', 'hull', 'poise', 'armor', 'armour'}
 STATE_WORDS = {'shield', 'stamina', 'mana', 'lives', 'dead', 'alive', 'dying', 'stun', 'stunned', 'stagger', 'staggered',
@@ -2885,7 +2992,7 @@ def main():
     ap.add_argument('--json', help='write the findings as JSON')
     ap.add_argument('--quiet', action='store_true', help='print only errors and warnings')
     ap.add_argument('--checks-mode', choices=('warn', 'reject'), default='warn',
-                    help='writer Checks/ findings warn until the Lab project switches to reject mode')
+                    help='writer Checks/ findings warn until the grader project switches to reject mode')
     ap.add_argument('--task-bar', choices=('reject', 'warn'), default='reject',
                     help='the task bar of 2026-11-26 (30 checks, 10 regression checks, a large feature task) rejects '
                          'a game made from now on; warn for a game made before it')

@@ -9,7 +9,7 @@ For one task and each run:
    the workspace with the brief as its prompt, within the task's limits (turns where the harness has a flag, minutes always), with
    the machine's recording hooks off (GF_NO_RECORDING). Its transcript is kept.
 3. The workspace is graded as a solution: TaskProbe added, built fresh, played, every check but judges, seen probes
-   (a model's reading in the Lab: not asked, and left out of the number), trace probes and packaging run against the thresholds the start and the reference give (both built and measured once for all
+   (a model's reading in the grader: not asked, and left out of the number), trace probes and packaging run against the thresholds the start and the reference give (both built and measured once for all
    runs). Each `judge` check's plays are then played on the agent's game and the screenshots its judge would see are
    saved under <name>/run<N>/judge-shots/<check>/agent/ with ask.md (judges.py): no model is asked, so whoever runs
    the try looks at them and answers; the run's number leaves judges out, and the result lists them as pending.
@@ -290,6 +290,7 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
             log(f"  {label}: materializing {sha[:12]}")
             seeds.materialize(repo, sha, scratch / label)
             sides[label], machine = side(label, scratch / label, task, direct, timeout, build_timeout, evidence, log)
+            sides[label].commit = (repo, sha)  # read from the commit itself (source.committed)
         start, reference = sides["start"], sides["reference"]
         if not start.built() and tasks.fails_at_start(task) is None:
             return finish("ERROR", [f"the start doesn't build: {start.why_unbuilt()} (run task-check.py first)"])

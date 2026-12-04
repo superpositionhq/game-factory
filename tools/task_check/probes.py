@@ -17,7 +17,7 @@ import json
 import math
 import re
 
-from . import tasks
+from . import contacts, scene, tasks, tracks
 
 QUERIES_FORMAT = "game-probe-queries/1"
 EVERY = 0.5  # seconds between samples
@@ -40,6 +40,26 @@ def probes(task):
 # -- (a) the plugin's queries -------------------------------------------------------------------------------------------
 
 
+def frames_query(rect, start, diff, count, against):
+    """One capture per rectangle and frame window, shared by every field that reads it."""
+    return {"kind": "frames", "rect": list(rect), "from": float(start), "diff": diff, "count": count,
+            **({"against": list(against)} if against is not None else {})}
+
+
+def frames_field(field, values):
+    """Read a cumulative capture, with no value until it has usable frame evidence."""
+    count = number(values.get("frames"))
+    if field == "frames":
+        return count
+    need = 2 if field in ("changed_max", "changed_mean", "step_max", "drop_max", "rise_max", "swing") else 1
+    if count is None or count < need:
+        return None
+    if field == "red_over_green":
+        r, g = number(values.get("r")), number(values.get("g"))
+        return r - g if r is not None and g is not None else None
+    return number(values.get(field))
+
+
 def needs(measure):
     """The plugin queries a runtime measure needs, without ids: [{kind, ..., fields}] (none for the pawn's and the
     camera's own fields, read from the track and camera rows, nor for the log)."""
@@ -57,12 +77,15 @@ def needs(measure):
         return [{"kind": "light", "point": measure["point"]}]
     if probe == "pieces":
         return [{"kind": "pieces", "select": measure["select"]}]
+    if probe == "frames":
+        return [frames_query(measure["rect"], measure["from"], measure.get("diff", 8), measure.get("count", 120),
+                             measure.get("against"))]
     if probe == "screen":
         return [{"kind": "screen", "rect": measure["rect"]}]
     if probe == "audio":
         return [{"kind": "audio", "select": measure["select"]}]
     if probe == "ui":
-        if field == "shows_count":  # (Lab game grader 1.46.0) the text shown, and each select's actors in the samples
+        if field == "shows_count":  # (the grader) the text shown, and each select's actors in the samples
             return [{"kind": "ui", "select": measure["select"], "fields": ["text"]},
                     *({"kind": "actors", "select": s, "fields": []} for s in measure["count_of"])]
         fields = UI_SIGNED if field in UI_WHOLE or ui_joins_rect(measure) else [] if field == "count" else [field]
@@ -75,7 +98,7 @@ def needs(measure):
         return [{"kind": "drawn", **place, "fields": [field]}]
     if probe == "grading":  # a post: field is asked for by name; the colour pipeline's settings always come
         return [{"kind": "grading", "fields": [field] if field.startswith("post:") else []}]
-    if probe == "spawns":  # (Lab game grader 1.28.0) where and when each was spawned, only for a measure that reads them
+    if probe == "spawns":  # (the grader) where and when each was spawned, only for a measure that reads them
         near = measure.get("near")
         placed = near is not None or field == "salvos"
         point = near["point"] if near is not None else None
@@ -91,15 +114,43 @@ def needs(measure):
     if probe == "nav":
         return [{"kind": "nav", "from": measure["from"], "to": measure["to"],
                  **({"agent": measure["agent"]} if measure.get("agent") is not None else {})}]
-    if probe == "heard":  # (Lab game grader 1.26.0) one a play: the mix's 50 ms blocks hold every field
+    if probe == "heard":  # (the grader) one a play: the mix's 50 ms blocks hold every field
         return [{"kind": "heard"}]
-    if probe == "aim":  # (Lab game grader 1.51.0) the guns' places and headings, the targets'; the sight is the camera's
+    if probe == "aim":  # (the grader) the guns' places and headings, the targets'; the sight is the camera's
         return [{"kind": "actors", "select": measure["guns"], "fields": ["x", "y", "yaw", "z"]},
                 *([{"kind": "actors", "select": measure["target"], "fields": ["x", "y", "z"]}]
                   if measure.get("target") is not None else []),
                 *([{"kind": "actors", "select": measure["block"], "fields": ["x", "y", "z", *EXTENTS]}]
                   if measure.get("block") is not None else [])]
+    if probe == "track":
+        # (the grader) unsupported_at_rest's query reads its bodies' support too: its own query
+        return [{"kind": "track", "select": measure["select"],
+                 **({"support": True} if measure["reduce"] == "unsupported_at_rest" else {})}]
+    if probe == "agree":
+        return needs(measure["a"]) + needs(measure["b"])
+    if probe in tasks.SCENE:  # (the grader) scene composition
+        return scene_needs(measure)
+    if probe == "contact":  # (the grader) its a bodies read against b every tick
+        return [{"kind": "contact", "a": measure["a"], "b": measure["b"]}]
     return []  # log
+
+
+def scene_needs(measure):
+    """The plugin queries a scene composition measure needs (the grader, scene.py): its view and drawn
+    boxes (frame), its traces (sight), each select's collision shapes (clearance: the select's and `to`'s; overlap),
+    the actors' places (spacing), the illuminance over a grid (coverage), the select drawn alone (silhouette)."""
+    probe = measure["probe"]
+    if probe == "sight":
+        return [{"kind": "sight", "from": measure["from"], "to": measure["to"]}]
+    if probe == "clearance":
+        return [{"kind": "shapes", "select": measure["select"]}, {"kind": "shapes", "select": measure["to"]}]
+    if probe == "overlap":
+        return [{"kind": "shapes", "select": measure["select"]}]
+    if probe == "spacing":
+        return [{"kind": "actors", "select": measure["select"], "fields": ["x", "y", "z"]}]
+    if probe == "coverage":
+        return [{"kind": "coverage", "box": measure["box"], "height": measure["height"], "grid": measure["grid"]}]
+    return [{"kind": probe, "select": measure["select"]}]  # frame, silhouette
 
 
 # A play that measures audio (an `audio` query) needs the engine's audio device, which -nosound and -benchmark both turn
@@ -137,7 +188,7 @@ def plan(task):
         if check["measure"]["probe"] not in tasks.RUNTIME:
             continue
         merged = out.setdefault(tasks.play_name(check), {})
-        given = check.get("given")  # (Lab game grader 1.51.0) its precondition's queries, of the same play
+        given = check.get("given")  # (the grader) its precondition's queries, of the same play
         for query in all_needs(check["measure"]) + (all_needs(given["measure"]) if given is not None else []):
             qid = query_id(query)
             found = merged.setdefault(qid, {"id": qid, **{k: v for k, v in query.items() if k != "fields"}})
@@ -148,7 +199,7 @@ def plan(task):
 
 def files_plan(task):
     """{task play name: [glob, ...]} of the `files` measures of `task`'s probes, each glob once, sorted: the files
-    listed and read under the project's Saved when that play ends (unreal.Project.play `files`; Lab game grader
+    listed and read under the project's Saved when that play ends (unreal.Project.play `files`; grader
     1.20.0)."""
     out = {}
     for check in probes(task):
@@ -286,7 +337,7 @@ EXTENTS = ("extent_x", "extent_y", "extent_z")
 
 def field_of(row, field):
     """A selected row's value of `field`: as the plugin wrote it, but a matched actor's or component's extent the
-    plugin wrote null (an empty actor: nothing with bounds, an effect never fired) is 0, as the Lab's game grader reads
+    plugin wrote null (an empty actor: nothing with bounds, an effect never fired) is 0, as the grader reads
     it since 1.14.0, so a check of "nothing grew" reads 0 there instead of nothing. A row without the field reads
     nothing, and every other field's null stays nothing."""
     value = row.get(field)
@@ -363,7 +414,7 @@ def ui_lines(rows):
 
 def ui_joins_rect(measure):
     """Whether a ui measure is a `text` one whose select has a `rect`, without `join` (ui_rect_text): its query also
-    asks each element's rectangle (UI_SIGNED), to place it in the rect and in reading order (Lab game grader 1.49.0)."""
+    asks each element's rectangle (UI_SIGNED), to place it in the rect and in reading order (the grader)."""
     return measure.get("field") == "text" and (measure.get("select") or {}).get("rect") is not None and \
         measure.get("join") is None
 
@@ -373,7 +424,7 @@ def ui_rect_text(rows, measure):
     joined in reading order (ui_text), when no element alone matched: a name and a number a game draws as two labels
     ("ADA" over "1200") read as one text ("ADA 1200"). Only what is drawn is a row (the plugin leaves out a hidden or
     collapsed widget, one at render opacity 0 and everything under it, and text drawn with no alpha); an element with
-    no size, no rectangle, or reaching outside the rect is never joined; a select without a rect joins nothing (Lab
+    no size, no rectangle, or reaching outside the rect is never joined; a select without a rect joins nothing (grader
     game grader 1.49.0)."""
     if not ui_joins_rect(measure):
         return False
@@ -442,7 +493,7 @@ def ui_signature(sample, rows):
 
 
 def lead_of(sample, rows, field, measure):
-    """(Lab game grader 1.34.0) An actors measure's `lead` in one sample: the most `field` of the rows whose name
+    """(the grader) An actors measure's `lead` in one sample: the most `field` of the rows whose name
     `lead` searches, minus the most of the other rows; the lead's own most when no other row has a value; None when no
     lead row has one, or when more actors matched than the rows hold (the others are not all known)."""
     if _count(sample.get("total")) and sample["total"] > len(rows):
@@ -545,7 +596,7 @@ def angled(measure, value):
     if to_axis is not None:
         apart = abs(normal(value - to_axis))
         return min(apart, 180.0 - apart)
-    if to_angle is not None:  # (Lab game grader 1.28.0) `signed`: the signed distance, a heading apart from its opposite
+    if to_angle is not None:  # (the grader) `signed`: the signed distance, a heading apart from its opposite
         apart = normal(value - to_angle)
         return apart if measure.get("signed") else abs(apart)
     return normal(value)
@@ -573,7 +624,7 @@ def pick(series, measure, since=None):
     return series if since is None else [s for s in series if s[0] >= since - 1e-6]
 
 
-NEVER = "its event never happened"  # why a measure whose `since` event never came has no value (the Lab's words)
+NEVER = "its event never happened"  # why a measure whose `since` event never came has no value (the grader's words)
 
 
 def holds(value, op, limit):
@@ -581,7 +632,7 @@ def holds(value, op, limit):
     equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
     if op in ("==", "!="):
         return equal if op == "==" else not equal
-    # a value at its limit holds >= and <= whatever a float's last bit says (the Lab's game grader 1.50.5)
+    # a value at its limit holds >= and <= whatever a float's last bit says (the grader)
     return {">": value > limit, ">=": value >= limit or equal, "<": value < limit, "<=": value <= limit or equal}[op]
 
 
@@ -596,7 +647,7 @@ def event_time(event, probe):
         if value is not None and holds(value, expect["op"], expect["value"]):
             return t, None
     said = f" in the play's first {fmt(within)} s" if within is not None else ""
-    if inner["probe"] == "aim":  # (Lab game grader 1.51.0) the play never set up what the check is about: said so
+    if inner["probe"] == "aim":  # (the grader) the play never set up what the check is about: said so
         return None, f"not established: {AIM_WORDS[inner['field']]} at no sample of the play{said}"
     return None, (f"{NEVER} (its {inner['probe']} {inner['field']} never read {expect['op']} "
                   f"{fmt(expect['value'])}{said})")
@@ -666,7 +717,7 @@ def shown_numbers(rows):
 
 
 def shows_count(measure, probe):
-    """[(t, 1, 0 or None)] of a ui `shows_count` (the Lab's game grader 1.46.0): whether, in each sample, the select's
+    """[(t, 1, 0 or None)] of a ui `shows_count` (the grader): whether, in each sample, the select's
     text elements show each `count_of` select's number of actors in that same sample, within `tolerance`, as a number
     in any format; None when no frame was drawn after the sample or an actors sample is missing."""
     ui_query, *counted = needs(measure)
@@ -725,6 +776,10 @@ def series(measure, probe):
         return shows_count(measure, probe)
     if probe_kind == "aim":
         return _aim_series(measure, probe)
+    if probe_kind in tasks.SCENE:  # (the grader) every field read by scene.py
+        queries = needs(measure)
+        other = _samples(probe, query_id(queries[1])) if len(queries) > 1 else []
+        return scene.series(measure, _samples(probe, query_id(queries[0])), other, ground=(0, 1))
     (query,) = needs(measure)[:1]
     samples = _samples(probe, query_id(query))
     if probe_kind in ("actors", "widgets", "components", "ui"):
@@ -740,10 +795,10 @@ def series(measure, probe):
             if field in ("number", "clock"):
                 out.append((s["t"], (ui_number if field == "number" else ui_clock)(ui_text(rows))))
                 continue
-            if measure.get("join") == "line":  # (Lab game grader 1.44.0) each line's text, not each element's
+            if measure.get("join") == "line":  # (the grader) each line's text, not each element's
                 out.append((s["t"], combine([number(text, measure["match"]) for text in ui_lines(rows)], measure["of"])))
                 continue
-            if measure.get("lead") is not None:  # (Lab game grader 1.34.0) the lead's most over the others' most
+            if measure.get("lead") is not None:  # (the grader) the lead's most over the others' most
                 out.append((s["t"], lead_of(s, rows, field, measure)))
                 continue
             whole = every_match(s, len(rows), field, measure["of"]) if measure.get("match") is None and not turned else ROWS
@@ -754,10 +809,12 @@ def series(measure, probe):
             else:
                 values = [angled(measure, number(field_of(r, field), measure.get("match"))) for r in rows]
                 if probe_kind == "ui" and field == "text" and not any(values) and ui_rect_text(rows, measure):
-                    values = [1.0]  # (Lab game grader 1.49.0) the rect's text, its elements joined, as one element
+                    values = [1.0]  # (the grader) the rect's text, its elements joined, as one element
                 out.append((s["t"], combine(values, measure["of"])))
         return out
     values = [(s["t"], s.get("value") if isinstance(s.get("value"), dict) else {}) for s in samples]
+    if probe_kind == "frames":
+        return [(t, frames_field(field, v)) for t, v in values]
     if probe_kind == "heard":
         return heard_series(field, values)
     if probe_kind in ("camera", "light", "pieces", "screen", "audio", "ground", "drawn", "world", "render", "pad", "nav"):  # audio's started: per
@@ -796,7 +853,7 @@ def _actor_rows(probe, select, t, fields):
     return out
 
 
-# (Lab game grader 1.51.0) how an aim measure reads the line of sight
+# (the grader) how an aim measure reads the line of sight
 AIM_FAR = 40000.0  # cm of the line of sight out_of_arc reads
 AIM_STEP = 50.0  # cm between the points of it it reads
 AIM_BELOW = 300.0  # cm under the lowest gun where the line of sight is taken to have met the ground
@@ -869,7 +926,7 @@ def _aim_series(measure, probe):
         boxes = (_actor_rows(probe, measure["block"], t, ("x", "y", "z", *EXTENTS)) or []) if measure.get("block") \
             else []
         for foot in _actor_rows(probe, measure["target"], t, ("x", "y", "z")) or []:
-            # (Lab game grader 1.52.0) where the line of sight must pass: `above` cm over the foot (its body)
+            # (the grader) where the line of sight must pass: `above` cm over the foot (its body)
             seen = [foot[0], foot[1], foot[2] + (measure.get("above") or 0.0)]
             along = sum((f - e) * a for f, e, a in zip(seen, eye, ahead, strict=True))
             off_line = _distance(seen, [e + along * a for e, a in zip(eye, ahead, strict=True)])
@@ -889,7 +946,7 @@ def _aim_series(measure, probe):
 
 
 def heard_series(field, values):
-    """(Lab game grader 1.26.0) [(t, value or None)] of a heard field over the mix's 50 ms blocks ([(t, {loudness,
+    """(the grader) [(t, value or None)] of a heard field over the mix's 50 ms blocks ([(t, {loudness,
     peak, band:<Hz>})], in order): loudness, peak and band:<Hz> as read; share:<Hz>, that band's part of the block's
     energy over every band; onsets, 1 where a sound starts (ONSET_RISE in any band over the two blocks before, at
     ONSET_FLOOR or louder, ONSET_GAP apart), else 0."""
@@ -919,11 +976,11 @@ def heard_series(field, values):
         started = loud >= ONSET_FLOOR and rise >= ONSET_RISE and (last is None or t - last >= ONSET_GAP - 1e-9)
         last = t if started else last
         out.append((t, 1.0 if started else 0.0))
-SALVO_GAP = 0.5  # (s) spawns of a `salvos` reading less than this apart are one salvo (Lab: checks.SALVO_GAP)
+SALVO_GAP = 0.5  # (s) spawns of a `salvos` reading less than this apart are one salvo (grader: checks.SALVO_GAP)
 
 
 def _placed_spawns(measure, probe):
-    """[(t, value or None)] of a spawns measure that reads where or when each actor was spawned (Lab game grader
+    """[(t, value or None)] of a spawns measure that reads where or when each actor was spawned (grader
     1.28.0): the spawns `near` keeps, or their salvos, in each sample's interval; a sample without the places the
     plugin lists has no value."""
     near, placed = measure.get("near"), []
@@ -974,7 +1031,7 @@ def _heard_names(measure, probe, since=None):
     """(audio `sounds`, `repeats` or `waves` over the samples `measure` picks, or None; why none): the names of the
     sounds that started in those samples' intervals, in the order they started (each sample's `starts` rows: the plugin
     lists at most 64 a sample and says how many there were); `waves`: how many different recordings they played (each
-    row's `waves`, the plugin's since Lab game grader 1.18.0)."""
+    row's `waves`, the plugin's since the grader)."""
     (query,) = needs(measure)
     picked = pick([(s["t"], s.get("value")) for s in _samples(probe, query_id(query))], measure, since)
     if not picked:
@@ -1016,13 +1073,13 @@ def ended(probe):
 
 def all_needs(measure):
     """The plugin queries a runtime measure needs (needs), and those of its `since` event's measure: the play samples
-    both at its rate, as the Lab's game grader plans them since 1.15.0."""
+    both at its rate, as the grader plans them since 1.15.0."""
     since = measure.get("since")
     return needs(measure) + (needs(since["measure"]) if since is not None else [])
 
 
 def probe_inputs(inputs):
-    """A play's inputs (tasks.inputs) as the probe plugin reads them: a shot's `when` (Lab game grader 1.16.0) as the
+    """A play's inputs (tasks.inputs) as the probe plugin reads them: a shot's `when` (the grader) as the
     plugin reads it every frame, {"query": the one query its measure needs (needs, with its id), "field", "of",
     "match", "op", "value", "within"} (within only when set); every other input as it is. None stays None."""
     if not inputs:
@@ -1045,7 +1102,7 @@ def probe_inputs(inputs):
 
 def selector(measure):
     """A selecting measure's select as the plugin is asked it. A widgets select names `visible` whenever the measure
-    matches only the widgets drawn (on_screen: its default, as in the Lab's game grader since 1.9.0), and never
+    matches only the widgets drawn (on_screen: its default, as in the grader since 1.9.0), and never
     otherwise, so a select that matches them drawn or not is asked without the key."""
     select = dict(measure["select"])
     if measure["probe"] == "widgets":
@@ -1104,7 +1161,7 @@ ZERO_OF = ("count", "any", "all", "sum")  # the `of`s that combine no rows into 
 
 
 def zero_of_nothing(measure, probe):
-    """Whether a selecting measure's 0 of no match in play `probe` is an answer (Lab game grader 1.28.0):
+    """Whether a selecting measure's 0 of no match in play `probe` is an answer (the grader):
     zero_when_none's measures, and also an actors or components measure combined by count, any, all or sum whose
     selector matched no row in any sample of a play that sampled it. Never when it matched rows with no value."""
     if zero_when_none(measure):
@@ -1194,7 +1251,7 @@ SHOT_WHEN = "shot_when"  # the kind of a missed shot whose event never came (its
 
 def _marked(i):
     """[(kind, t, widget, optional, disabled)] of one input as sent that says `optional` or `disabled`: a click's
-    widget, or each widget a tap or a drag is put on (Lab game grader 1.50.3)."""
+    widget, or each widget a tap or a drag is put on (the grader)."""
     if not isinstance(i, dict) or not isinstance(i.get("t"), int | float) or not (
             i.get("optional") is True or i.get("disabled") is True):
         return []
@@ -1210,7 +1267,7 @@ def _marked(i):
 
 
 def excused(probe, inputs):
-    """`probe` with the misses its play's own clicks, taps and drags allow taken out of `inputs_missed`, as the Lab's
+    """`probe` with the misses its play's own clicks, taps and drags allow taken out of `inputs_missed`, as the grader's
     game grader reads a play since 1.14.0 (clicks) and 1.50.3 (taps and drags): an `optional` one no button or widget
     matched, a `disabled` one whose button the plugin found shown but disabled; kept apart under `inputs_excused`. Any
     other miss stays one. `inputs`: the play's inputs as sent (tasks.inputs)."""
@@ -1262,13 +1319,19 @@ def _measured(measure, probe, log=""):
         return float(sum(1 for line in (log or "").splitlines() if re.search(measure["pattern"], line))), None
     if probe is None:
         return None, "no samples in the window (the play wrote no probe file)"
-    if measure["probe"] == "ended":  # (Lab game grader 1.35.0) the game's own shutdown, or its time ran out
+    if measure["probe"] == "ended":  # (the grader) the game's own shutdown, or its time ran out
         how = probe.get("ended")
         if how not in ("shutdown", "time"):
             return None, "the play recorded no ending (it crashed, or ended some other way)"
         if measure["field"] == "quit":
             return (1.0 if how == "shutdown" else 0.0), None
         return (ended(probe), None) if how == "shutdown" else (None, "the play ran to its time: it never quit")
+    if measure["probe"] == "track":
+        return track_value(measure, probe)
+    if measure["probe"] == "agree":
+        return agree_value(measure, probe)
+    if measure["probe"] == "contact":
+        return contact_value(measure, probe)
     since = None
     if measure.get("since") is not None:  # its window and `at` count from its event; no event, no value
         since, why = event_time(measure["since"], probe)
@@ -1690,3 +1753,86 @@ def _reduce_asset(measure, result):
 
 def fmt(value):
     return "nothing" if value is None else f"{value:.6g}"
+
+
+UP, METRES = 2, 0.01
+
+
+def track_value(measure, probe, up=UP, scale=METRES):
+    """(a track measure as one number, or None; why none), as the Unreal grader reads one (game_grader.tracks): each
+    object's frames (a sample's rows: {name, frames [[t, x, y, z, vx, vy, vz, contacts, input]]}, its gravity in m/s^2)
+    reduced, then combined over the objects by `of`. A Unity track is in metres already."""
+    bodies, gravity = {}, None
+    for s in _samples(probe, query_id(needs(measure)[0])):
+        g = s.get("gravity")
+        if isinstance(g, int | float) and not isinstance(g, bool) and math.isfinite(g) and g > 0:
+            gravity = g * scale
+        for r in s.get("rows") or []:
+            if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("frames"), list):
+                bodies.setdefault(r["name"], []).extend(r["frames"])
+    if not bodies:
+        return None, "no object followed (its select matched nothing, or the play took no sample)"
+    reducer = measure["reduce"]
+    if gravity is None and reducer in ("free_fall", "energy_gain"):
+        return None, "the play told no gravity"
+    window = measure.get("window")
+    values = []
+    for rows in bodies.values():
+        frames = tracks.frames(rows, up, scale)
+        if window is not None:
+            frames = [f for f in frames if window[0] <= f["t"] <= window[1]]
+        value = tracks.reduce(reducer, frames, gravity, settle=measure.get("settle", 1.0),
+                              noise=measure.get("noise", 0.002) * scale, allow=measure.get("allow") or (),
+                              depth=tracks.SINK if measure.get("depth") is None else measure["depth"] * scale)
+        if value is None:
+            if reducer == "unsupported_at_rest":
+                return None, "a followed object has fewer than 3 valid frames in the window, or no support read"
+            return None, "a followed object has fewer than 3 valid frames in the window"
+        values.append(value * {"still_after": 1 / scale, "energy_gain": 1 / (scale * scale)}.get(reducer, 1.0))
+    if not values:
+        return None, "no object was followed for 3 frames or more in the window"
+    of = measure.get("of", "max")
+    return (max(values) if of == "max" else min(values) if of == "min" else sum(values) / len(values)), None
+
+
+def agree_value(measure, probe):
+    """(an agree measure's share of agreeing samples, or None; why none): a's series and b's, sample by sample, a's
+    samples inside the window."""
+    a, b = series(measure["a"], probe), series(measure["b"], probe)
+    found = tracks.agree_series(a, b, measure["tolerance"], measure.get("lag", 0), measure.get("window"))
+    if found is None:
+        return None, f"no samples in the window (the play ended at {fmt(ended(probe))} s)"
+    return found, None
+
+
+def contact_value(measure, probe, scale=0.01):
+    """(a contact measure as one number in the engine's units (cm), or None; why none), as the grader reads
+    one (game_grader.contacts): each a body's frames (a sample's rows: {name, frames [[t, depth, size, gap, tunnel,
+    step]]}) reduced, then combined over the bodies by `of` (max; min for gap_at)."""
+    bodies = {}
+    for s in _samples(probe, query_id(needs(measure)[0])):
+        for r in s.get("rows") or []:
+            if isinstance(r, dict) and isinstance(r.get("name"), str) and isinstance(r.get("frames"), list):
+                bodies.setdefault(r["name"], []).extend(r["frames"])
+    if not bodies:
+        return None, "no body read (its a select matched nothing, or the play took no sample)"
+    field, near = measure["field"], None
+    if field == "gap_at":
+        at, why = event_time(measure["since"], probe)
+        if at is None:
+            return None, why
+        near = contacts.around(at, [t for t, _ in series(measure["since"]["measure"], probe)])
+    window, values = measure.get("window"), []
+    for name, rows in bodies.items():
+        found = contacts.frames(rows, scale)
+        if not found:
+            return None, f"body {name}'s contact frames are unreadable"
+        if window is not None:
+            found = [f for f in found if window[0] <= f["t"] <= window[1]]
+        value = contacts.reduce(field, found, near)
+        if value is not None:
+            values.append(value if field == "tunnel" else value / scale)
+    if not values:
+        return None, ("no body was within reach of b around its event" if field == "gap_at"
+                      else "no body was read in the window")
+    return contacts.combine(values, measure.get("of") or ("min" if field == "gap_at" else "max")), None

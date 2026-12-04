@@ -34,6 +34,18 @@ VALID   <game>-corr-<slug>
 INVALID <game>-fix-<slug>: start already passes every required probe
 ```
 
+`--seeds 8-39` (a range or a list such as `8,9,40`, at most 200 seeds) plays every play with rounds on that pool of
+seeds instead of the writer's 0 to 7: a fresh pool shows whether the reference passes rounds it was not tuned on, as the
+grader's own draws will. The pass rule is the same (the reference passes 95 % of the rounds, the start fails 95 %), and each
+probe's detail says how many passed.
+
+**Two rules for rounds, as the grader has them.** A task's reference must pass 95 % of a rounds check's rounds and the
+start fail 95 % (here every one of the writer's 8: the grader's check of a task holds its own 20 rounds to the same
+share). A solution's grade passes a rounds check when 80 % of its rounds pass: the grader grades every run that way, and
+so does this checker when it grades a task try's run, or the reference with `--as-solution`. To grade a delivered game
+as the grader would, name its commit as `seed.reference` in a copy of the task and run `--as-solution`: a game that fails
+one round in 8 then passes, as it would in the grader, though it would not pass as a task's reference.
+
 Options: `--keep` keeps the built copies (to look at a build or rerun a play by hand), `--out DIR` puts the results
 elsewhere, `--scratch DIR` puts the copies elsewhere, `--direct` runs Unreal without the machine's job slots,
 `--timeout S` (the editor pass, default 1800) and `--build-timeout S` (default 3600).
@@ -113,7 +125,7 @@ sections 1.1 and 1.5). A task play never chooses the renderer or the size itself
 | a boot check | `seconds` of play, no input; `log_absent` reads a 60 s boot's log |
 
 Plays run in the order the task's checks first ask for them, except that a task play with `after` runs once every play
-it names has run on the same side, a failed one too (docs/task-probes.md, section 1.1), as on the Lab. Every play of a
+it names has run on the same side, a failed one too (docs/task-probes.md, section 1.1), as on the grader. Every play of a
 side runs on the same scratch copy, and between launches only the probe's folder (`Saved/TaskProbe/play`) and its log
 are cleared, so what a play saves in the project's `Saved/` folder is there for every later play. A run of several tasks
 shares a commit's copy, so that includes plays of earlier tasks on the same commit. A task play that `continues`
@@ -121,7 +133,7 @@ another is played after the sessions it continues (up to 4, earliest first, each
 left; the earlier ones are kept as `play_<name>-first-<n>`) of its own: the copy's `Saved/SaveGames` and `Saved/Config` are deleted, the
 play it names is played (kept as `play_<name>-first`) and quits, then the play itself starts as a new process on the
 same copy (docs/task-probes.md, section 1.1). Before a `fresh` task play the copy's `Saved/SaveGames` and
-`Saved/Config` are deleted too, so it starts as a new game does, as on the Lab. An `attended` task play is launched
+`Saved/Config` are deleted too, so it starts as a new game does, as on the grader. An `attended` task play is launched
 without `-unattended`, as a player launches the game. A task play may last up to 1200 s. A `first_on_start` task
 play's sessions are played on the start's copy, and the save state they leave is copied into the side's copy before
 the play launches (on the start's own copy they are played as any session); a play's `saves` makes the copy's save
@@ -186,7 +198,7 @@ A task is **VALID** when all of this holds:
   button took or on a button something else covers, a tap no widget, a stage nothing took, a shot whose `when` event
   never came) or whose first session there doesn't end cleanly or saves nothing
   (`continues`). An `optional` click no button took, and a `disabled` click whose button the plugin found shown but
-  disabled, are no misses, as on the Lab; a click on a covered button ("covered by another control") is a miss whatever
+  disabled, are no misses, as on the grader; a click on a covered button ("covered by another control") is a miss whatever
   its options. The cloud's grade of every run fails while a task holds one. An input the start's play missed while
   the reference's landed fails that check on the start: the start's play didn't do what the task says. A judge
   check's own play is read the same way before its pictures are saved: a missed input on the reference fails the
@@ -235,14 +247,14 @@ you score each side as AFTER from the whole panel. Those panels show which side 
 
 A `seen` probe ([task-probes.md](task-probes.md) section 2.22) is read by you too, since the check asks no model. Its
 task play is played on the start and on the reference (once, with the other probes of that play), and each named shot
-it reads is saved under `<task>\seen-shots\<check>\` as the Lab's model would get it: `start\` and `reference\`
-(`<shot>.png`, cropped to the probe's `rect`, or the whole frame without one), `ask.md` (the Lab's prompt, what the
+it reads is saved under `<task>\seen-shots\<check>\` as the grader's model would get it: `start\` and `reference\`
+(`<shot>.png`, cropped to the probe's `rect`, or the whole frame without one), `ask.md` (the grader's prompt, what the
 probe reads, what each picture is), `crops.json` (each crop's sha256) and a blind copy, `blind\A\` and `blind\B\`,
 whose sides are in `blind\key.json`. The crops are at the shot's own pixels, a mobile play's shot first kept within
-960x540 (540x960 held upright) as the Lab keeps every play's shots: the Lab also scales them up (`ask.md` says how
+960x540 (540x960 held upright) as the grader keeps every play's shots: the grader also scales them up (`ask.md` says how
 much), which the checker can't do without an image library. Until it is answered, the probe measures nothing
 on either side, the task's line says `seen <check>: crops saved for start/reference, answer needed`, and the task is
-not VALID, the probe `required` or not (the Lab's reading of an optional one can still be a task error). To answer:
+not VALID, the probe `required` or not (the grader's reading of an optional one can still be a task error). To answer:
 
 1. Before opening `blind\key.json`, copy every line of text you can read in each crop of `blind\A\` and `blind\B\`,
    top to bottom, exactly as shown (`?` for a character you can't read for sure, `[]` when there is no text), into
@@ -254,10 +266,10 @@ not VALID, the probe `required` or not (the Lab's reading of an optional one can
 
    For a probe that reads a list of shots, give each shot's lines by its name:
    `{"A": {"before": ["12"], "after": ["15"]}, "B": {"before": ["12"], "after": ["12"]}}`.
-2. Check the task again. The checker reads the answer with the Lab's own reduction (the `match`, the first number, the
+2. Check the task again. The checker reads the answer with the grader's own reduction (the `match`, the first number, the
    first time; the `agg` over a list of shots) and uses the values as the start's and the reference's measures, so
    the probe decides VALID or INVALID like any other. A reference whose answer gives nothing the probe reads is a
-   task error (as in the Lab for a calibrated threshold; for a literal one the Lab fails the check on every run, local
+   task error (as in the grader for a calibrated threshold; for a literal one the grader fails the check on every run, local
    only as a task error), so the task is INVALID whether the probe is required or not. The line then says
    `seen <check>: read from blind/answers.json`.
    When the reference's crop doesn't show the text asked, rewrite the play as for a judge (above), never the probe's
@@ -265,7 +277,7 @@ not VALID, the probe `required` or not (the Lab's reading of an optional one can
 
 The folder is kept from one check to the next, and an answer stands while its crop is the same (`crops.json`); a
 crop that changed (another commit, a play that changed) drops that side's answer, with a note. A start that doesn't
-build by design is never played: only the reference is saved, as `blind\A\`. In the Lab the model must read the start
+build by design is never played: only the reference is saved, as `blind\A\`. In the grader the model must read the start
 and the reference the same 3 times out of 3, or the probe is a task error. This check asks no model, so it holds your
 answer to that bar instead (local only): a `?` in the reference's answer, or in the start's when the threshold is
 relative to the start, is a task error. Make the text one you can read for sure (larger, at a stiller moment, a looser
@@ -309,7 +321,7 @@ answers must be complete before the task ships.
 
 `task_digest` is the lowercase SHA-256 of the whole task encoded as canonical JSON: sorted object keys, no spaces
 between tokens, Unicode kept as Unicode (`json.dumps(task, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`),
-then UTF-8. This is the same digest Lab computes after merging the delivered halves: copy `task.json`, overlay
+then UTF-8. This is the same digest grader computes after merging the delivered halves: copy `task.json`, overlay
 `grader.json`'s `milestones`, and merge the grader's `seed` into the task's `seed`. `task_sha256` remains the hash of
 the original task file's bytes. The packager first checks the result against the original task on the tasks branch,
 then verifies that the delivered task differs only by the package's full commit-ID substitutions. Any other scrub
@@ -363,10 +375,10 @@ all other run artifacts stay on the writer's PC. The per-probe measures and chec
 
 A dataset check uses the same shape, binding, verdict, freshness and score requirements. During rollout,
 `python tools/validate-game.py --dataset <Dataset.zip> --checks-mode warn` reports their failures as warnings
-(the default). Use `--checks-mode reject` when the Lab project switches to reject mode; those failures then make
+(the default). Use `--checks-mode reject` when the grader project switches to reject mode; those failures then make
 the dataset INVALID. Packaging refuses them by default, whichever validation mode a consumer uses.
 
-Every package carries `Checks/`: the Lab's dataset check reads the folder, and there is no switch that leaves it out.
+Every package carries `Checks/`: the grader's dataset check reads the folder, and there is no switch that leaves it out.
 
 ## Common reasons and fixes
 
@@ -445,7 +457,7 @@ happened") is a shot whose event didn't come within its `within` or by the play'
 event from what the reference really shows. **`the play's input did not land: ...`** on
 the start alone is the start failing the check (often the task's own bug: the button isn't there yet). One input that
 didn't land fails one check only: the first check of its play; the play's later checks read `skipped: task play
-P's input did not land, failed at its gate check X` and count neither for nor against (the Lab's grader does the
+P's input did not land, failed at its gate check X` and count neither for nor against (the grader does the
 same).
 
 **`task error in X: in the reference's play P, its selector {...} matched nothing in N samples: the check reads nothing
@@ -478,7 +490,7 @@ it build is the task, set `"fails_at_start": true` on the build check (then no t
 ## The rubric and a gate's evidence
 
 A task with a `rubric` (the write-tasks skill) is checked against its rules by validate-game, and the task check's
-result for each side carries `rubric`: its score and each item's level, as the Lab sums it (tools/task_rubric.py). A
+result for each side carries `rubric`: its score and each item's level, as the grader sums it (tools/task_rubric.py). A
 check skipped by the gate rule reads `"state": "not_run"` and `"skipped_by"` naming the gate; the gate check's row keeps
 `gate`: the play, the inputs it staged that didn't land, what the probe said of each, what the check expected, and
 whether the reference's play landed them.
