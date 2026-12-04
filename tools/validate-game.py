@@ -2095,6 +2095,14 @@ def workflow_rows(repo, ref):
     return rows
 
 
+def tasks_first_written(repo, ref, rows):
+    """{task name: when it was first written}: its first task.write row in tasks-workflow.jsonl (`rows`), else the
+    first commit that added Tasks/<name>.json on the tasks branch `ref` (task_strength.first_written)."""
+    log = _git(repo, '-c', 'core.quotepath=off', 'log', '--diff-filter=A', '--format=@%cI', '--name-only', ref, '--',
+               'Tasks')
+    return task_strength.first_written(rows, log.stdout.decode('utf-8', 'replace') if log.returncode == 0 else '')
+
+
 def check_repo_tasks(rep, repo, files=None):
     """The game's tasks on its orphan `tasks` branch (`tasks`, else `origin/tasks`): Tasks/<name>.json, one GameTask
     each, name = file stem, seeds on commits of main's history (ancestors of HEAD, the main branch in a game checkout)
@@ -2179,9 +2187,12 @@ def check_repo_tasks(rep, repo, files=None):
     report_task_bar(rep, a, ref, large_task_errors(tags))
     leads = {n: task_strength.lead({'tags': v}) for n, v in tags.items()}
     report_strength(rep, a, ref, task_strength.mix_errors(leads, task_strength.game_genre(tags)))
-    for n in task_strength.second_solution_missing(workflow_rows(repo, ref), sorted(n for n, k in leads.items() if k)):
+    rows = workflow_rows(repo, ref)
+    for n in task_strength.second_solution_missing(rows, sorted(n for n, k in leads.items() if k)):
         report_strength(rep, a, f'{ref}:Tasks/{n}.json', 'no task.write row in tasks-workflow.jsonl names a second, '
                        'different correct solution (params.second_solution)')
+    for n, e in task_strength.lead_missing(leads, tasks_first_written(repo, ref, rows)):
+        report_strength(rep, a, f'{ref}:Tasks/{n}.json', [e])
     rep.note(a, f'{len(paths)} task(s) on {ref} (at least {MIN_TASKS}, up to about 10, every one a long thread)')
 
 

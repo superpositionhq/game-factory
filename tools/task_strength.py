@@ -2,15 +2,16 @@
 game-factory, godot-game-factory and unity-game-factory.
 
 These rules hold a task written under docs/task-strength.md: a task that carries a `lead:<kind>` tag. A task without
-one (every task written before 2026-12-03) is left as it was, so no task that exists can fail on them.
+one (every task written before 2026-12-03) is left as it was, so no task that exists can fail on them; a task first
+written at or after SINCE must carry one (lead_missing).
 
 errors(t) is what a tagged task breaks; mix_errors(leads, genre) what a game whose every task is tagged breaks;
 widget_text_share(t) the share of a task's positive weight that reads UI text or rectangles; held(started) whether a
-game's findings are errors or only warnings."""
+game's findings are errors or only warnings; lead_missing(leads, first_written(...)) the new tasks that carry no lead."""
 
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 
 LEAD = 'lead:'
 # The task kinds a task can be led by (docs/task-strength.md, section 1).
@@ -253,6 +254,15 @@ def second_solution_missing(rows, names):
 SINCE = datetime.fromisoformat('2026-12-04T06:00:00+00:00')
 
 
+def _when(value):
+    """A time with its offset (ISO 8601, `Z` allowed), None for anything else."""
+    try:
+        at = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    except (ValueError, TypeError):
+        return None
+    return at if at.tzinfo is not None else None
+
+
 def started(lines):
     """When a game was started: the earliest `time` of its workflow.jsonl rows (`lines`, text), None when no row
     gives one."""
@@ -260,10 +270,10 @@ def started(lines):
     for line in lines:
         try:
             row = json.loads(line)
-            at = datetime.fromisoformat(str(row['time']).replace('Z', '+00:00'))
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError):
             continue
-        if at.tzinfo is not None and (first is None or at < first):
+        at = _when(row.get('time')) if isinstance(row, dict) else None
+        if at is not None and (first is None or at < first):
             first = at
     return first
 
@@ -272,3 +282,42 @@ def held(started_at):
     """Whether a game started at `started_at` (started()) is held to these rules: one started at SINCE or later, or one
     whose start no row gives."""
     return started_at is None or started_at >= SINCE
+
+
+def _task_name(path):
+    path = str(path).strip()
+    return path.rsplit('/', 1)[-1][:-len('.json')] if path.startswith('Tasks/') and path.endswith('.json') else None
+
+
+def first_written(rows, added=''):
+    """{task name: when it was first written}: the earliest `time` of its task.write rows in tasks-workflow.jsonl
+    (`rows`, parsed), else the first commit that added Tasks/<name>.json on the tasks branch (`added`, the text of
+    `git log --diff-filter=A --format=@%cI --name-only <tasks branch> -- Tasks`). A task neither gives is left out."""
+    out, from_git = {}, {}
+    for r in rows:
+        if not isinstance(r, dict) or r.get('op') != 'task.write':
+            continue
+        name, at = _task_name(r.get('target', '')), _when(r.get('time'))
+        if name and at is not None and (name not in out or at < out[name]):
+            out[name] = at
+    at = None
+    for line in added.splitlines():
+        if line.startswith('@'):
+            at = _when(line[1:].strip())
+            continue
+        name = _task_name(line)
+        if name and at is not None and (name not in from_git or at < from_git[name]):
+            from_git[name] = at
+    for name, when in from_git.items():
+        out.setdefault(name, when)
+    return out
+
+
+def lead_missing(leads, written):
+    """[(name, finding)] for the tasks of `leads` ({name: lead kind}) that carry no lead tag though first written at
+    or after SINCE (`written`, first_written()): a task written under these rules is led. A task first written
+    earlier, or whose first writing nothing gives, is never held to it (a returned or shipped task stays untagged)."""
+    return [(n, f'first written {written[n].astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC, on or after '
+                f'{SINCE:%Y-%m-%d %H:%M} UTC, and it carries no lead: tag: a task written under these rules carries '
+                f'exactly one ({", ".join(LEAD + k for k in LEADS)})')
+            for n in sorted(leads) if leads[n] == '' and n in written and written[n] >= SINCE]
