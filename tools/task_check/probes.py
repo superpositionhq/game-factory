@@ -1063,29 +1063,46 @@ def missed(probe):
 
 NOT_SHOWN = "no visible button matches it"  # the plugin's words for a click no button takes (an `optional` click)
 DISABLED = "shown but disabled"  # its words for a click whose button is shown disabled (a `disabled` click)
+NO_WIDGET = "no visible widget matches it"  # its words for a touch whose widget isn't shown (an `optional` touch)
 COVERED = "covered by another control"  # its words for a click on a button something else is drawn over: no option
 # excuses it (a player's press there lands on what is over it)
 SHOT_WHEN = "shot_when"  # the kind of a missed shot whose event never came (its why: NEVER)
 
 
+def _marked(i):
+    """[(kind, t, widget, optional, disabled)] of one input as sent that says `optional` or `disabled`: a click's
+    widget, or each widget a tap or a drag is put on (Lab game grader 1.50.3)."""
+    if not isinstance(i, dict) or not isinstance(i.get("t"), int | float) or not (
+            i.get("optional") is True or i.get("disabled") is True):
+        return []
+    if i.get("click") is True and isinstance(i.get("widget"), str):
+        widgets, kind = [i["widget"]], "click"
+    elif "tap" in i or "drag" in i:
+        kind = "tap" if "tap" in i else "drag"
+        spots = [i["tap"]] if kind == "tap" else i["drag"] if isinstance(i["drag"], list) else []
+        widgets = [s["widget"] for s in spots if isinstance(s, dict) and isinstance(s.get("widget"), str)]
+    else:
+        return []
+    return [(kind, i["t"], w, i.get("optional") is True, i.get("disabled") is True) for w in widgets]
+
+
 def excused(probe, inputs):
-    """`probe` with the misses its play's own clicks allow taken out of `inputs_missed`, as the Lab's game grader reads
-    a play since 1.14.0: an `optional` click no button matched, a `disabled` click whose button the plugin found shown
-    but disabled; kept apart under `inputs_excused`. Any other click's miss stays one. `inputs`: the play's inputs as
-    sent (tasks.inputs)."""
+    """`probe` with the misses its play's own clicks, taps and drags allow taken out of `inputs_missed`, as the Lab's
+    game grader reads a play since 1.14.0 (clicks) and 1.50.3 (taps and drags): an `optional` one no button or widget
+    matched, a `disabled` one whose button the plugin found shown but disabled; kept apart under `inputs_excused`. Any
+    other miss stays one. `inputs`: the play's inputs as sent (tasks.inputs)."""
     if not isinstance(probe, dict) or not isinstance(probe.get("inputs_missed"), list) or not isinstance(inputs, list):
         return probe
-    allowed = [(i["t"], i["widget"], i.get("optional") is True, i.get("disabled") is True) for i in inputs
-               if isinstance(i, dict) and i.get("click") is True and isinstance(i.get("widget"), str)
-               and isinstance(i.get("t"), int | float) and (i.get("optional") is True or i.get("disabled") is True)]
+    allowed = [m for i in inputs for m in _marked(i)]
     if not allowed:
         return probe
 
     def excuse(row):
-        return isinstance(row, dict) and row.get("kind") == "click" and any(
-            abs(row["t"] - t) < 0.05 and row.get("target") == widget and
-            ((optional and str(row.get("why")).startswith(NOT_SHOWN)) or (disabled and DISABLED in str(row.get("why"))))
-            for t, widget, optional, disabled in allowed)
+        return isinstance(row, dict) and any(
+            row.get("kind") == kind and abs(row["t"] - t) < 0.05 and row.get("target") == widget and
+            ((optional and str(row.get("why")).startswith(NOT_SHOWN if kind == "click" else NO_WIDGET)) or
+             (disabled and DISABLED in str(row.get("why"))))
+            for kind, t, widget, optional, disabled in allowed)
 
     rows = probe["inputs_missed"]
     return {**probe, "inputs_missed": [r for r in rows if not excuse(r)],

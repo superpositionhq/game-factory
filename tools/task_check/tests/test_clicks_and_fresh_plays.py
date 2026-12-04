@@ -68,6 +68,24 @@ class Clicks(unittest.TestCase):
         self.assertIs(probes.excused(None, sent), None)
         self.assertIs(probes.excused(found, [sent[2]]), found, "no click with an option: the probe as read")
 
+    def test_an_optional_or_disabled_touch_is_excused_only_for_its_own_reason(self):
+        absent = "no visible widget matches it, UMG or a Slate button"
+        found = {"inputs_missed": [dict(missed(3.5, "Advance", "a button matches it (Advance), " + DISABLED), kind="tap"),
+                                   dict(missed(5.0, "Confirm", absent), kind="tap"),
+                                   dict(missed(6.0, "Stick", absent), kind="drag"),
+                                   dict(missed(8.0, "Back", absent), kind="tap")]}
+        sent = [{"t": 3.5, "tap": {"widget": "Advance"}, "disabled": True},
+                {"t": 5.0, "tap": {"widget": "Confirm"}, "optional": True},
+                {"t": 6.0, "drag": [{"widget": "Stick"}, [0.6, 0.5]], "optional": True},
+                {"t": 8.0, "tap": {"widget": "Back"}}]
+        out = probes.excused(found, sent)
+        self.assertEqual([r["target"] for r in out["inputs_excused"]], ["Advance", "Confirm", "Stick"])
+        self.assertEqual([r["target"] for r in out["inputs_missed"]], ["Back"], "an unmarked touch's miss stays one")
+        swapped = [{**sent[0], "disabled": None, "optional": True}, {**sent[1], "optional": None, "disabled": True}]
+        self.assertEqual(len(probes.excused(found, swapped)["inputs_missed"]), 4, "each option excuses its own reason")
+        click = [{"t": 3.5, "widget": "Advance", "click": True, "disabled": True}]
+        self.assertEqual(len(probes.excused(found, click)["inputs_missed"]), 4, "a click's mark excuses no tap")
+
     def test_a_play_reads_its_probe_with_the_allowed_misses_kept_apart(self):
         sent = [{"t": 1.8, "widget": "Yes", "click": True, "optional": True},
                 {"t": 9.0, "widget": "Back", "click": True}]
