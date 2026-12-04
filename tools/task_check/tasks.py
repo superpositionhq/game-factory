@@ -194,6 +194,8 @@ def measure(m):
             for k, v in AIM.items():
                 given = out.get(k)
                 out[k] = _floats(given if given is not None else v) if k == "reach" else float(v if given is None else given)
+            for k in ("above", "lift"):  # (Lab game grader 1.52.0) None when unset
+                out[k] = float(out[k]) if out.get(k) is not None else None
         if kind == "nav":
             out["from"], out["to"] = point(out["from"]), point(out["to"])
             out["agent"] = select(out["agent"]) if out.get("agent") is not None else None

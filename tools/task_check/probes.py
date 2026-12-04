@@ -864,14 +864,18 @@ def _aim_series(measure, probe):
                 s += AIM_STEP
             out.append((t, 1.0 if clear else 0.0))
             continue
-        found, floor = 0.0, min(g[3] for g in guns) - AIM_FOOT
+        lowest = min(g[3] for g in guns)
+        found, floor = 0.0, lowest - AIM_FOOT
         boxes = (_actor_rows(probe, measure["block"], t, ("x", "y", "z", *EXTENTS)) or []) if measure.get("block") \
             else []
         for foot in _actor_rows(probe, measure["target"], t, ("x", "y", "z")) or []:
-            along = sum((f - e) * a for f, e, a in zip(foot, eye, ahead, strict=True))
-            off_line = _distance(foot, [e + along * a for e, a in zip(eye, ahead, strict=True)])
+            # (Lab game grader 1.52.0) where the line of sight must pass: `above` cm over the foot (its body)
+            seen = [foot[0], foot[1], foot[2] + (measure.get("above") or 0.0)]
+            along = sum((f - e) * a for f, e, a in zip(seen, eye, ahead, strict=True))
+            off_line = _distance(seen, [e + along * a for e, a in zip(eye, ahead, strict=True)])
             if along <= 0 or off_line > measure["hit"] or foot[2] < floor or \
-                    any(_through_box(eye, foot, box) for box in boxes):
+                    (measure.get("lift") is not None and foot[2] > lowest + measure["lift"]) or \
+                    any(_through_box(eye, seen, box) for box in boxes):
                 continue
             for gun in guns:
                 across, off = _bearing(gun, foot[0], foot[1])
