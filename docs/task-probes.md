@@ -1313,7 +1313,9 @@ of the play against the weapons `guns` selects (each one's place and heading, it
   every gun: whatever the crosshair points at lies clearly outside every side arc. Takes no `target`.
 - `on_target`: a target stands on the line of sight within `reach` of one of the guns.
 
-Defaults: `beam` 35, `clear` 50, `reach` [800, 9000], `rise` 10, `hit` 300. `block` (optional): actors the line of
+Defaults: `beam` 35, `clear` 50, `reach` [800, 9000], `rise` 10, `hit` 300. `above` (optional, Lab game grader 1.52.0): cm over a target's foot where the line of sight must pass, so the
+crosshair is read on its body rather than at its feet; `lift` (optional): cm a target's foot may stand above the lowest
+gun at most, so only targets on the ground count. `block` (optional): actors the line of
 sight must not pass through on its way to the target (the player's own vehicle), each taken as the box of its extents.
 A sample with no gun reads nothing. A `since` event on an aim measure that never comes reads "not established".
 

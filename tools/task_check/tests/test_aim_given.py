@@ -58,6 +58,14 @@ class Aim(unittest.TestCase):
         found = probes.event_time(event, play(LOOKING_AHEAD, GUN, [{"x": 3000, "y": 0, "z": 0}]))
         self.assertTrue(found[1].startswith("not established: the crosshair's line of sight held"))
 
+    def test_above_and_lift(self):
+        body_level = play([1.0, 0, -100, 500, 0, 90, 90], GUN, [{"x": 0, "y": 3000, "z": 0}])
+        self.assertEqual(probes.series(aim("in_arc"), body_level), [(1.0, 0.0)], "the foot is 5 m below the sight")
+        self.assertEqual(probes.series(aim("in_arc", above=500), body_level), [(1.0, 1.0)])
+        raised = play(LOOKING_ABEAM, GUN, [{"x": 0, "y": 3000, "z": 50}])
+        self.assertEqual(probes.series(aim("in_arc"), raised), [(1.0, 1.0)])
+        self.assertEqual(probes.series(aim("in_arc", lift=20), raised), [(1.0, 0.0)], "50 cm above the guns")
+
 
 class Given(unittest.TestCase):
     def test_a_given_is_planned_with_its_check_and_checked_by_the_validator(self):
