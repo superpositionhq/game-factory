@@ -562,7 +562,8 @@ class Grade:
         self.measured[check["name"]] = {"value": task_rounds.median(r["value"] for r in rows), "threshold": limit,
                                         "start": start, "fix": fix, "rounds": rows}
         share = passed / len(rows)
-        ok = share > 1 - task_rounds.SHARE + 1e-9 if self.mode == "start" else share >= (task_rounds.GRADE_SHARE if self.solution else task_rounds.SHARE) - 1e-9
+        line = task_rounds.GRADE_SHARE if self.solution else task_rounds.SHARE
+        ok = share > 1 - task_rounds.SHARE + 1e-9 if self.mode == "start" else share >= line - 1e-9
         detail = verdict.describe(check, self.measured[check["name"]]["value"], limit, start, fix)
         failed = next((r for r in rows if not r["passed"]), None)
         return ok, detail.replace(" | measured ", f" | {task_rounds.said(passed, len(rows))}, median ", 1) + (
