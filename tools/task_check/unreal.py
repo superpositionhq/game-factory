@@ -83,6 +83,11 @@ class EngineFault(Exception):
     check's own `except` reads it as that check's failure."""
 
 
+class ProbeUnreadable(EngineFault):
+    """A play wrote a probe file this check couldn't read (not UTF-8 JSON): the task's check ends ERROR (check again),
+    never a play with no probe, whatever the file's size."""
+
+
 def engine_fault(log):
     """The line saying the engine failed to start on this machine (ENGINE_FAULT), or None."""
     found = re.search(ENGINE_FAULT, log or "")
@@ -490,8 +495,9 @@ class Project:
         if "probe.json" in files:
             try:
                 probe = json.loads(files["probe.json"].decode("utf-8"))
-            except ValueError:
-                probe = None
+            except (ValueError, RecursionError, MemoryError) as exc:
+                raise ProbeUnreadable(f"the play's probe file ({len(files['probe.json'])} bytes) could not be read: "
+                                      f"{str(exc)[:200]}") from exc
         log = log_path.read_bytes().decode("utf-8", errors="replace") if log_path.is_file() else ""
         shutil.rmtree(out, ignore_errors=True)
         fault = engine_fault(log) if probe is None else None

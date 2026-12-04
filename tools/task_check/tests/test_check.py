@@ -504,6 +504,21 @@ class Plays(unittest.TestCase):
                 else:
                     self.assertTrue(check.fatal(project.play(5, 0, 60).log), "a game's own crash reads as before")
 
+    def test_a_probe_file_that_cannot_be_read_is_the_machines_never_a_play_with_no_probe(self):
+        for written in (b'{"ended": "ti', b"not json", b"\xff{}"):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "Game.uproject").write_text("{}", encoding="utf-8")
+
+                def job(label, argv, cwd, timeout, tmp=tmp, written=written):
+                    (Path(tmp) / "Saved" / "TaskProbe" / "play" / "probe.json").write_bytes(written)
+                    return unreal.Result(0, "", 1.0)
+
+                machine = unreal.Machine(Path(tmp) / "UE", None)
+                machine.job = job
+                with self.assertRaisesRegex(unreal.ProbeUnreadable, rf"\({len(written)} bytes\) could not be read"):
+                    unreal.Project(tmp, machine, "t").play(5, 0, 60)
+                self.assertTrue(issubclass(unreal.ProbeUnreadable, unreal.EngineFault), "the task's check ends ERROR")
+
     def test_a_build_builds_unity_files_as_the_developers_checkout_does(self):
         seen = {}
         with tempfile.TemporaryDirectory() as tmp:
