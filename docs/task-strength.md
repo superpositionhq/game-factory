@@ -274,6 +274,10 @@ two-sided pair; a required `*_exercised` probe on every task play that holds an 
 invariant probes on at least 2 task plays; at most one valid `genre:` tag; a `second_solution` note. On a game whose
 every task has a lead tag: the mix rule, with the genre exception of section 1. The rest of this document is judged in the session.
 
+A game started before these rules (its `workflow.jsonl`'s first row before `task_strength.SINCE`, 2026-12-04 06:00
+UTC) gets the same findings as warnings, so a game in progress whose session pulled this skill meets no new error;
+`--strength-bar reject` or `warn` sets the bar for one run whatever the game's start.
+
 ## 8. Example: the strength checks of one task
 
 The checks of section 2 together, with their rubric, for the crate truck. A full task adds its brief, its seeds, its

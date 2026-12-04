@@ -1195,7 +1195,8 @@ Read each task this way:
   over 25% of the positive weight outside `lead:hud`, no two-sided pair, a task play with an outcome probe and no
   `*_exercised` probe on it, fewer than 2 whole-play invariant probes on 2 task plays, and a task with no
   `second_solution` note; on a game whose every task has a lead tag, the mix rule with its genre exception (docs/task-strength.md, sections 1 and 7).
-  `--strength-bar warn` makes these warnings. A task without a lead tag is never held to them.
+  `--strength-bar warn` makes these warnings, and a game started before 2026-12-04 06:00 UTC (its workflow.jsonl's
+  first row) gets them as warnings by default. A task without a lead tag is never held to them.
 - `limits`: 400 turns, 480 min, 150 USD, 1800 s tool timeout unless the task needs more; a long thread needs room.
 - `tools/validate-game.py` fails a task that is `easy`, has no `seed.reference`, has fewer than 3 required probes
   outside `still_works`, or has a required check (a probe, its play, a judge's plays) or a `play_map` that names

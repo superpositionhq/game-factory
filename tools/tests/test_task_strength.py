@@ -191,6 +191,25 @@ class Validator(unittest.TestCase):
             vg.OPTS['strength_bar'] = old
         return rep
 
+    def test_a_game_started_before_the_rules_only_warns(self):
+        before = ['{"time": "2026-11-20T10:00:00-05:00"}', '{"time": "2026-12-05T10:00:00Z"}', 'not json']
+        after = ['{"time": "2026-12-05T10:00:00Z"}']
+        self.assertFalse(ts.held(ts.started(before)))
+        self.assertTrue(ts.held(ts.started(after)))
+        self.assertTrue(ts.held(ts.started([])))   # no start given: held
+        t = full_example()
+        t['tags'] = ['lead:physics']
+        t.pop('rubric')
+        old = vg.OPTS.get('started')
+        try:
+            vg.OPTS['started'] = ts.started(before)
+            self.assertEqual(self.report(t, None).count('error'), 0)
+            self.assertGreater(self.report(t, 'reject').count('error'), 0)
+            vg.OPTS['started'] = ts.started(after)
+            self.assertGreater(self.report(t, None).count('error'), 0)
+        finally:
+            vg.OPTS['started'] = old
+
     def test_errors_by_default_warnings_on_request(self):
         t = full_example()
         t['tags'] = ['lead:physics']

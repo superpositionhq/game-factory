@@ -5,9 +5,12 @@ These rules hold a task written under docs/task-strength.md: a task that carries
 one (every task written before 2026-12-03) is left as it was, so no task that exists can fail on them.
 
 errors(t) is what a tagged task breaks; mix_errors(leads, genre) what a game whose every task is tagged breaks;
-widget_text_share(t) the share of a task's positive weight that reads UI text or rectangles."""
+widget_text_share(t) the share of a task's positive weight that reads UI text or rectangles; held(started) whether a
+game's findings are errors or only warnings."""
 
+import json
 import math
+from datetime import datetime
 
 LEAD = 'lead:'
 # The task kinds a task can be led by (docs/task-strength.md, section 1).
@@ -242,3 +245,30 @@ def second_solution_missing(rows, names):
             and r.get('op') == 'task.write' and str(r.get('target', '')).endswith('.json')
             and isinstance(r.get('params'), dict) and str(r['params'].get('second_solution', '')).strip()}
     return [n for n in names if n not in said]
+
+
+# A game started before these rules were merged (its workflow.jsonl's first row) may be finished under them by a session
+# that pulled the new skill mid-game: its findings are warnings, so no game in progress meets new errors. A game started
+# from this moment on is held to them. --strength-bar reject|warn overrides the choice for one run.
+SINCE = datetime.fromisoformat('2026-12-04T06:00:00+00:00')
+
+
+def started(lines):
+    """When a game was started: the earliest `time` of its workflow.jsonl rows (`lines`, text), None when no row
+    gives one."""
+    first = None
+    for line in lines:
+        try:
+            row = json.loads(line)
+            at = datetime.fromisoformat(str(row['time']).replace('Z', '+00:00'))
+        except (ValueError, TypeError, KeyError):
+            continue
+        if at.tzinfo is not None and (first is None or at < first):
+            first = at
+    return first
+
+
+def held(started_at):
+    """Whether a game started at `started_at` (started()) is held to these rules: one started at SINCE or later, or one
+    whose start no row gives."""
+    return started_at is None or started_at >= SINCE
