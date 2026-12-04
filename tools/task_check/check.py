@@ -1093,6 +1093,10 @@ def check_task(repo, task, raw, scratch, out_dir, keep=False, direct=False, time
             valid, why = valid and not waiting, why + waiting
         result.update(probes=probe_values(task, ref_grade, start_grade), start_checks=start_grade["checks"],
                       reference_checks=ref_grade["checks"] if ref_grade else [])
+        for label, graded in (("start", start_grade), ("reference", ref_grade)):  # the rubric's score of each side
+            if graded and graded.get("rubric"):
+                result[f"{label}_rubric"] = graded["rubric"]
+                log(f"{label}: rubric score {graded['rubric']['score']}")
         return finish("VALID" if valid else "INVALID", why, notes)
     except (OSError, RuntimeError, ValueError) as exc:
         return finish("ERROR", [f"the checker couldn't check it: {type(exc).__name__}: {str(exc)[:400]}"])
