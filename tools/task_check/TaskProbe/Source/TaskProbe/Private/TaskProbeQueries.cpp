@@ -27,6 +27,8 @@
 #include "CanvasBatchedElementRenderItem.h"
 #include "CanvasTypes.h"
 #include "CollisionQueryParams.h"
+#include "Engine/OverlapResult.h"
+#include "WorldCollision.h"
 #include "Components/ActorComponent.h"
 #include "Components/Button.h"
 #include "Components/DecalComponent.h"
@@ -6928,6 +6930,7 @@ void FTaskProbeQueries::Load(const FString& Path)
 		bHasWorld = bHasWorld || Q.Kind == TEXT("world");
 		bHasRender = bHasRender || Q.Kind == TEXT("render");
 		bHasPad = bHasPad || Q.Kind == TEXT("pad");
+		bHasTrack = bHasTrack || Q.Kind == TEXT("track");
 		if (Q.Kind == TEXT("spawns"))
 		{
 			Q.Def->TryGetStringField(TEXT("class"), Q.SpawnClass);
@@ -7185,6 +7188,10 @@ void FTaskProbeQueries::Sample(UWorld* World, APlayerController* PC, double T)
 		else if (Q.Kind == TEXT("nav"))
 		{
 			SampleNav(Q, World, PC, *S);
+		}
+		else if (Q.Kind == TEXT("track"))
+		{
+			SampleTrack(Q, World, *S);
 		}
 		else if (Q.Kind == TEXT("heard"))
 		{
@@ -9071,6 +9078,115 @@ TSharedPtr<FJsonValue> FTaskProbeQueries::ActorStill(const AActor* A)
 	StillRead.Add(Key);
 	const FStillTrack* T = Stills.Find(Key);
 	return T && T->Time > 0.0 ? Num(T->Longest) : Null();
+}
+
+namespace TaskProbe
+{
+static constexpr int32 MaxTrackBodies = 16;  // checks.TRACK_BODIES
+
+/** How many other things an actor's root touches: other collision that blocks its own object type within 1 cm of its
+ *  root's shape (its collision shape grown by 1 cm, at its place and turn), each component once. 0 for an actor with
+ *  no colliding root. */
+static int32 ContactsOf(const AActor* A, UWorld* World)
+{
+	const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(A->GetRootComponent());
+	if (!P || !World || P->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
+	{
+		return 0;
+	}
+	TArray<FOverlapResult> Hits;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeTrack), false, A);
+	World->OverlapMultiByObjectType(Hits, P->GetComponentLocation(), P->GetComponentQuat(),
+		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), P->GetCollisionShape(1.0f), Params);
+	TSet<const UPrimitiveComponent*> Touching;
+	for (const FOverlapResult& Hit : Hits)
+	{
+		const UPrimitiveComponent* Other = Hit.GetComponent();
+		if (Other && Other->GetOwner() != A
+			&& Other->GetCollisionResponseToChannel(P->GetCollisionObjectType()) == ECR_Block)
+		{
+			Touching.Add(Other);
+		}
+	}
+	return Touching.Num();
+}
+}
+
+void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bool bInput)
+{
+	for (FQuery& Q : Queries)
+	{
+		if (Q.Kind != TEXT("track"))
+		{
+			continue;
+		}
+		if (!Q.bTrackFound)
+		{
+			// the actors are found once, at the first tick the select matches any (a crate the game spawns later is
+			// followed from then on); an actor the select stops matching is followed while it exists
+			const TSharedPtr<FJsonObject>* SelObj = nullptr;
+			Q.Def->TryGetObjectField(TEXT("select"), SelObj);
+			TArray<AActor*> Found;
+			int32 Total = 0;
+			FindActors(World, PC, ParseSel(SelObj ? *SelObj : TSharedPtr<FJsonObject>()), 0, TaskProbe::MaxTrackBodies, Found, Total);
+			for (AActor* A : Found)
+			{
+				Q.TrackActors.Add(A);
+			}
+			Q.TrackFrames.SetNum(Q.TrackActors.Num());
+			Q.bTrackFound = Q.TrackActors.Num() > 0;
+		}
+		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+		{
+			const AActor* A = Q.TrackActors[i].Get();
+			if (!A)
+			{
+				continue;
+			}
+			// [t, x, y, z, vx, vy, vz, contacts, input]: cm and cm/s, the root's place and velocity (a simulating body's
+			// physics velocity, else what its movement reports)
+			const FVector L = A->GetActorLocation();
+			const FVector V = A->GetVelocity();
+			const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(A->GetRootComponent());
+			const FVector Angular = Body ? Body->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
+			TArray<TSharedPtr<FJsonValue>> Row;
+			for (const double X : {T, L.X, L.Y, L.Z, V.X, V.Y, V.Z, (double)TaskProbe::ContactsOf(A, World), bInput ? 1.0 : 0.0})
+			{
+				Row.Add(MakeShared<FJsonValueNumber>(X));
+			}
+			for (const double X : {Angular.X, Angular.Y, Angular.Z})
+			{
+				Row.Add(MakeShared<FJsonValueNumber>(X));
+			}
+			Row.Add(Body ? StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNumber>(Body->GetMass()))
+				: StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNull>()));
+			Q.TrackFrames[i].Add(MakeShared<FJsonValueArray>(Row));
+		}
+	}
+}
+
+void FTaskProbeQueries::SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out)
+{
+	// rows: each actor followed, with its frames since the previous sample; gravity: the world's (cm/s^2, positive)
+	TArray<TSharedPtr<FJsonValue>> Rows;
+	for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+	{
+		const AActor* A = Q.TrackActors[i].Get();
+		if (!A && Q.TrackFrames[i].Num() == 0)
+		{
+			continue;
+		}
+		const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
+		Row->SetStringField(TEXT("name"), A ? A->GetName() : FString::Printf(TEXT("gone_%d"), i));
+		Row->SetArrayField(TEXT("frames"), Q.TrackFrames[i]);
+		Q.TrackFrames[i].Reset();
+		Rows.Add(MakeShared<FJsonValueObject>(Row));
+	}
+	Out.SetArrayField(TEXT("rows"), Rows);
+	if (World)
+	{
+		Out.SetNumberField(TEXT("gravity"), -World->GetGravityZ());
+	}
 }
 
 void FTaskProbeQueries::SampleRender(FJsonObject& Out)

@@ -215,6 +215,8 @@ private:
 	TArray<TSharedPtr<class FJsonValue>> InputsMissed;  // probe.json "inputs_missed": [{t, kind, target, why}]
 	TArray<FMoving> Moving;  // mouse movements under way
 	TArray<FTouching> Touching;  // fingers on the screen
+	TSet<FKey> HeldKeys;  // keys and buttons the play pressed and hasn't released (a track's input, 1.52.0)
+	bool bSentInput = false;  // an input was sent this tick (a track's input)
 	TArray<FScriptedKey> Again;  // clicks made again next frame, their control scrolled into view (the inputs after them wait)
 	TArray<FWatch> Watches;  // shots waiting for their event
 	TSharedPtr<class FTaskProbeQueries> Watcher;  // reads a shot's event (only with a shot that names one)

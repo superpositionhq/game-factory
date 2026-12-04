@@ -351,6 +351,11 @@ public:
 	/** Every frame of the play, before the world ticks (only with an audio query): the sounds that started since the
 	 *  last frame, at play time T (audio's started fields). */
 	void Listen(UWorld* World, double T);
+	/** Every tick of the play's clock (only with a track query, game grader 1.52.0): each track query's actors read at
+	 *  play time T: place, velocity, what they touch, and whether the play is sending input (bInput). */
+	void Track(UWorld* World, APlayerController* PC, double T, bool bInput);
+	/** A track query is asked: the play tells the queries every tick (Track). */
+	bool Tracks() const { return bHasTrack; }
 	/** One reading, now, of a shot's `when` (game grader 1.16.0): query `Def` (an actors or widgets query as the
 	 *  queries file names one) sampled once, its rows' `Field` reduced by `Of` (count: how many match; any, all, count,
 	 *  sum, min, max, mean, first of the rows' values; text by `Match`). False when it reads no value. */
@@ -406,6 +411,9 @@ private:
 		bool bDrawnFirstBase = false;  // drawn: the first sample's mean base colour is known (base_change)
 		FVector DrawnFirstBase = FVector::ZeroVector;
 		TArray<TSharedPtr<FJsonValue>> Samples;
+		bool bTrackFound = false;  // track: its actors were found (at the first tick its select matched any)
+		TArray<TWeakObjectPtr<AActor>> TrackActors;  // track: the actors followed (MaxTrackBodies at most)
+		TArray<TArray<TSharedPtr<FJsonValue>>> TrackFrames;  // track: each one's frames since the previous sample
 	};
 
 	void Hook(UWorld* World);
@@ -473,6 +481,8 @@ private:
 	double MaxRumble = -1.0;  // pad: the strongest motor value the player controller drove since the previous sample (-1: no frame yet)
 	int32 MaxRumbleEffects = 0;  // pad: the most force feedback effects playing at once since the previous sample
 	bool bHasPad = false;  // a pad query is asked for: only then is the force feedback read every frame
+	bool bHasTrack = false;  // a track query is asked for: only then are its actors read every tick
+	void SampleTrack(FQuery& Q, UWorld* World, FJsonObject& Out);
 	// ui: the elements widgets paint themselves, from the game window's Slate draw elements (only with a ui query)
 	FDelegateHandle PaintHandles[5];
 	const FSlateWindowElementList* PaintList = nullptr;  // the game window's element list while it is painted
