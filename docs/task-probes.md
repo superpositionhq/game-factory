@@ -1404,7 +1404,7 @@ gun at most, so only targets on the ground count. `block` (optional): actors the
 sight must not pass through on its way to the target (the player's own vehicle), each taken as the box of its extents.
 A sample with no gun reads nothing. A `since` event on an aim measure that never comes reads "not established".
 
-## Consecutive frames
+### 2.30 `frames`: consecutive rendered frames
 
 A `frames` measure reads the drawn frame on each rendered frame from `from` seconds until it has
 `count` frames (default 120). The `rect` covers a normalized viewport region [left, top, right, bottom].

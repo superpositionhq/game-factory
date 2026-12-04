@@ -1517,6 +1517,8 @@ Before accepting a check, the reference and a second correct implementation must
 incorrect implementation must fail it. Useful cases are constant-speed falling, energy injected on each bounce,
 slow drift after landing, visible shaking, and a fixed HUD value while its underlying state changes.
 
+Use `frames` for consecutive-frame changes in a specified viewport region. See the probe reference for its fields.
+
 ## Hidden seeded rounds (optional)
 
 When the instruction states a behaviour over a range (a crate dropped anywhere on the deck stays where it lands; a
