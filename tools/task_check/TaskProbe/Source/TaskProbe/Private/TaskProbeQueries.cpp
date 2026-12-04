@@ -9093,18 +9093,18 @@ static constexpr int32 MaxTrackBodies = 16;  // checks.TRACK_BODIES
 /** How many other things an actor's root touches: other collision that blocks its own object type within 1 cm of its
  *  root's shape (its collision shape grown by 1 cm, at its place and turn), each component once. 0 for an actor with
  *  no colliding root. */
-static int32 ContactsOf(const AActor* A, UWorld* World)
+static TSet<const UPrimitiveComponent*> TouchingOf(const AActor* A, UWorld* World)
 {
+	TSet<const UPrimitiveComponent*> Touching;
 	const UPrimitiveComponent* P = Cast<UPrimitiveComponent>(A->GetRootComponent());
 	if (!P || !World || P->GetCollisionEnabled() == ECollisionEnabled::NoCollision)
 	{
-		return 0;
+		return Touching;
 	}
 	TArray<FOverlapResult> Hits;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(TaskProbeTrack), false, A);
 	World->OverlapMultiByObjectType(Hits, P->GetComponentLocation(), P->GetComponentQuat(),
 		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), P->GetCollisionShape(1.0f), Params);
-	TSet<const UPrimitiveComponent*> Touching;
 	for (const FOverlapResult& Hit : Hits)
 	{
 		const UPrimitiveComponent* Other = Hit.GetComponent();
@@ -9114,8 +9114,11 @@ static int32 ContactsOf(const AActor* A, UWorld* World)
 			Touching.Add(Other);
 		}
 	}
-	return Touching.Num();
+	return Touching;
 }
+
+static constexpr double TrackMoved = 0.1;  // cm: a touched component that moved this far since the tick before pushes
+static constexpr double TrackMoving = 5.0;  // cm/s: a touched component this fast pushes
 }
 
 void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bool bInput)
@@ -9142,6 +9145,56 @@ void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bo
 			Q.TrackFrames.SetNum(Q.TrackActors.Num());
 			Q.bTrackFound = Q.TrackActors.Num() > 0;
 		}
+		// what each followed actor touches; held: it touches something no followed actor owns, or a followed actor
+		// that is held (a stack flying together is not held); pushed: it touches something that moved this tick
+		TArray<TSet<const UPrimitiveComponent*>> Touched;
+		Touched.SetNum(Q.TrackActors.Num());
+		TArray<bool> Held;
+		Held.Init(false, Q.TrackActors.Num());
+		auto FollowedOwner = [&Q](const UPrimitiveComponent* C) -> int32 {
+			for (int32 j = 0; j < Q.TrackActors.Num(); ++j)
+			{
+				if (C && Q.TrackActors[j].Get() && C->GetOwner() == Q.TrackActors[j].Get())
+				{
+					return j;
+				}
+			}
+			return INDEX_NONE;
+		};
+		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+		{
+			if (const AActor* A = Q.TrackActors[i].Get())
+			{
+				Touched[i] = TaskProbe::TouchingOf(A, World);
+				for (const UPrimitiveComponent* C : Touched[i])
+				{
+					Held[i] = Held[i] || FollowedOwner(C) == INDEX_NONE;
+				}
+			}
+		}
+		for (bool bGrew = true; bGrew;)
+		{
+			bGrew = false;
+			for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
+			{
+				for (const UPrimitiveComponent* C : Touched[i])
+				{
+					const int32 j = FollowedOwner(C);
+					if (!Held[i] && j != INDEX_NONE && j != i && Held[j])
+					{
+						Held[i] = bGrew = true;
+					}
+				}
+			}
+		}
+		TMap<FObjectKey, FVector> Now;
+		for (const TSet<const UPrimitiveComponent*>& Set : Touched)
+		{
+			for (const UPrimitiveComponent* C : Set)
+			{
+				Now.Add(FObjectKey(C), C->GetComponentLocation());
+			}
+		}
 		for (int32 i = 0; i < Q.TrackActors.Num(); ++i)
 		{
 			const AActor* A = Q.TrackActors[i].Get();
@@ -9149,14 +9202,21 @@ void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bo
 			{
 				continue;
 			}
-			// [t, x, y, z, vx, vy, vz, contacts, input]: cm and cm/s, the root's place and velocity (a simulating body's
-			// physics velocity, else what its movement reports)
+			bool bPushed = false;
+			for (const UPrimitiveComponent* C : Touched[i])
+			{
+				const FVector* Before = Q.TrackWas.Find(FObjectKey(C));
+				bPushed = bPushed || C->GetComponentVelocity().Size() > TaskProbe::TrackMoving
+					|| (Before && FVector::Dist(*Before, C->GetComponentLocation()) > TaskProbe::TrackMoved);
+			}
+			// [t, x, y, z, vx, vy, vz, contacts, input, wx, wy, wz, mass, supported, pushed]: cm and cm/s, the root's
+			// place and velocity (a simulating body's physics velocity, else what its movement reports)
 			const FVector L = A->GetActorLocation();
 			const FVector V = A->GetVelocity();
 			const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(A->GetRootComponent());
 			const FVector Angular = Body ? Body->GetPhysicsAngularVelocityInRadians() : FVector::ZeroVector;
 			TArray<TSharedPtr<FJsonValue>> Row;
-			for (const double X : {T, L.X, L.Y, L.Z, V.X, V.Y, V.Z, (double)TaskProbe::ContactsOf(A, World), bInput ? 1.0 : 0.0})
+			for (const double X : {T, L.X, L.Y, L.Z, V.X, V.Y, V.Z, (double)Touched[i].Num(), bInput ? 1.0 : 0.0})
 			{
 				Row.Add(MakeShared<FJsonValueNumber>(X));
 			}
@@ -9166,8 +9226,11 @@ void FTaskProbeQueries::Track(UWorld* World, APlayerController* PC, double T, bo
 			}
 			Row.Add(Body ? StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNumber>(Body->GetMass()))
 				: StaticCastSharedRef<FJsonValue>(MakeShared<FJsonValueNull>()));
+			Row.Add(MakeShared<FJsonValueNumber>(Held[i] ? 1.0 : 0.0));
+			Row.Add(MakeShared<FJsonValueNumber>(bPushed ? 1.0 : 0.0));
 			Q.TrackFrames[i].Add(MakeShared<FJsonValueArray>(Row));
 		}
+		Q.TrackWas = MoveTemp(Now);
 	}
 }
 
@@ -9412,8 +9475,9 @@ void FTaskProbeQueries::Contact(UWorld* World, APlayerController* PC, double T)
 					Gap = Num(Best);
 				}
 			}
-			// tunnel: touching no b now, its shapes moved from where they were at the last tick they touched none (the tick
-			// before, or before a touch of at most ContactTouched ticks) to here cross one: it passed through between ticks
+			// tunnel: touching no b now, the path of a shape's centre from where it was at the last tick it touched none (the
+			// tick before, or before a touch of at most ContactTouched ticks) to here crosses one: it passed through between
+			// ticks (its turn on the way left out: a body tumbling beside a surface never moves its centre across it)
 			int32 Tunnel = 0;
 			if (bTouching && ++Body->Run > ContactTouched)
 			{
@@ -9429,12 +9493,11 @@ void FTaskProbeQueries::Contact(UWorld* World, APlayerController* PC, double T)
 					{
 						continue;
 					}
-					const FCollisionShape& Shape = Body->Last[i].Shape;
 					TArray<FHitResult> Hits;
-					World->SweepMultiByObjectType(Hits, From, To, Body->Last[i].At.GetRotation(), Objects, Shape, Params);
+					World->LineTraceMultiByObjectType(Hits, From, To, Objects, Params);
 					for (const FHitResult& Hit : Hits)
 					{
-						if (IsB(Hit.GetComponent(), A) && !Hit.bStartPenetrating)
+						if (IsB(Hit.GetComponent(), A))
 						{
 							Tunnel = 1;
 							break;
@@ -9442,16 +9505,16 @@ void FTaskProbeQueries::Contact(UWorld* World, APlayerController* PC, double T)
 					}
 					if (!Tunnel)
 					{
-						// a sweep stops at the first thing it blocks on: each b part near the way asked alone too
+						// a trace stops at the first thing it blocks on: each b part near the way asked alone too
 						TArray<FOverlapResult> Near;
 						const FBox Way = FBox(From, From) + To;
 						World->OverlapMultiByObjectType(Near, Way.GetCenter(), FQuat::Identity, Objects,
-							FCollisionShape::MakeBox(Way.GetExtent() + FVector(Shape.GetExtent().GetMax() + ContactMargin)), Params);
+							FCollisionShape::MakeBox(Way.GetExtent() + FVector(ContactMargin)), Params);
 						for (const FOverlapResult& O : Near)
 						{
 							UPrimitiveComponent* C = O.GetComponent();
 							FHitResult Hit;
-							if (IsB(C, A) && C->SweepComponent(Hit, From, To, Body->Last[i].At.GetRotation(), Shape) && !Hit.bStartPenetrating)
+							if (IsB(C, A) && C->LineTraceComponent(Hit, From, To, FCollisionQueryParams(SCENE_QUERY_STAT(TaskProbeContact), false)))
 							{
 								Tunnel = 1;
 								break;

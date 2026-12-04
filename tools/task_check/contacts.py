@@ -12,17 +12,18 @@ reads each one against `b` (the bodies another select matches, or every static c
 - size: its own smallest extent (what a share of its size is measured against).
 - gap: how far its shape is from the nearest `b` shape, moved along the line between their centres; 0 when they touch
   or overlap; None when no `b` was found to measure against.
-- tunnel: 1 when, touching no `b` shape now, its shape swept from where it was at the last tick it touched none (the tick
-  before, or before a touch of at most 2 ticks) to where it is now crosses a `b` shape: it passed through between ticks
-  (a bounce off a wall sweeps back the way it came and crosses nothing); else 0.
+- tunnel: 1 when, touching no `b` shape now, the path of its centre from where it was at the last tick it touched none
+  (the tick before, or before a touch of at most 2 ticks) to where it is now crosses a `b` shape: it passed through
+  between ticks (a bounce off a wall goes back the way it came and crosses nothing; a body tumbling beside a surface
+  turns but its centre never crosses it); else 0.
 - step: how far it moved since the tick before (0 at its first).
 
 Reduced per body (`reduce`) and over the bodies (the measure's `of`):
 
-- depth: the deepest penetration held HOLD ticks in a row, a tick's depth of max(FLOOR, SHARE of the body's size) or
-  less read as 0 (a solver's resting overlap: Godot's rests bodies 1 cm into each other, Jolt's allows 2 cm; a slip of
-  a tick or two). A crate resting on a deck reads 0; cargo sunk into the bed
-  reads how deep.
+- depth: the deepest penetration held for HOLD seconds, a tick's depth of max(FLOOR, SHARE of the body's size) or
+  less read as 0 (a solver's resting overlap: Godot's rests bodies 1 cm into each other, Jolt's allows 2 cm; a landing
+  the solver pushes back out within a few ticks: Godot's sinks a brick landing at 3 m/s 5 cm for 3 ticks). A crate
+  resting on a deck reads 0; cargo sunk into the bed reads how deep.
 - tunnel: how many ticks it passed through a `b` between two ticks.
 - gap_at: its smallest gap over the ticks around a moment (the measure's event): from LOOKBACK s before the sample that
   came before the event to the event's sample, each tick's gap less its step (a projectile the game removes on the tick
@@ -33,7 +34,7 @@ import math
 
 FIELDS = ("depth", "tunnel", "gap_at")
 BODIES = 16  # the a bodies a contact query reads at once, at most
-HOLD = 3  # ticks in a row a penetration must hold to count (depth)
+HOLD = 0.25  # s a penetration must hold to count (depth): longer than a landing the solver pushes back out
 FLOOR = 0.02  # m: a penetration this shallow or shallower is never counted (depth)
 SHARE = 0.02  # of a body's smallest extent: a penetration this shallow is never counted (depth)
 LOOKBACK = 0.25  # s before the sample before the event that gap_at still reads (contact may come a tick before damage)
@@ -63,9 +64,17 @@ def frames(rows, scale):
 
 
 def depth(track):
-    """The deepest penetration (m) held HOLD ticks in a row, a tick's depth at its floor or under read as 0."""
+    """The deepest penetration (m) held for HOLD seconds (every tick from one to one HOLD s later), a tick's depth at
+    its floor or under read as 0; 0 for a track shorter than HOLD."""
     counted = [f["depth"] if f["depth"] > max(FLOOR, SHARE * f["size"]) else 0.0 for f in track]
-    return max((min(counted[i:i + HOLD]) for i in range(len(counted) - HOLD + 1)), default=0.0)
+    times = [f["t"] for f in track]
+    best = 0.0
+    for i, start in enumerate(times):
+        if times[-1] < start + HOLD - 1e-9:
+            break
+        held = [d for d, t in zip(counted[i:], times[i:]) if t <= start + HOLD + 1e-9]
+        best = max(best, min(held))
+    return best
 
 
 def tunnel(track):
