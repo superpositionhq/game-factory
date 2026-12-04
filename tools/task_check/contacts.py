@@ -7,8 +7,8 @@ reads each one against `b` (the bodies another select matches, or every static c
 [t, depth, size, gap, tunnel, step] per body and tick, in the engine's own units, which `frames` turns into metres:
 
 - depth: how far its shape is sunk into a `b` shape (the deepest pair), 0 when none overlaps. Its shape is its collision
-  as the game made it, read even with its collision turned off; a body with no collision shape at all is read by its
-  drawn bounds (a box).
+  as the game made it, read even with its collision turned off; a body with no collision shape at all (one the game
+  makes solid by its own code) is read by each drawn part's box, turned with it.
 - size: its own smallest extent (what a share of its size is measured against).
 - gap: how far its shape is from the nearest `b` shape, moved along the line between their centres; 0 when they touch
   or overlap; None when no `b` was found to measure against.
