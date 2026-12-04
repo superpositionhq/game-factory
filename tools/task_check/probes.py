@@ -570,11 +570,12 @@ NEVER = "its event never happened"  # why a measure whose `since` event never ca
 
 
 def holds(value, op, limit):
-    """Whether `value` meets an expect's `op` and literal `limit` (== and != within 1e-9), as verdict.passes."""
+    """Whether `value` meets an expect's `op` and literal `limit` (==, !=, >= and <= within 1e-9), as verdict.passes."""
+    equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
     if op in ("==", "!="):
-        equal = math.isclose(value, limit, rel_tol=1e-9, abs_tol=1e-9)
         return equal if op == "==" else not equal
-    return {">": value > limit, ">=": value >= limit, "<": value < limit, "<=": value <= limit}[op]
+    # a value at its limit holds >= and <= whatever a float's last bit says (the Lab's game grader 1.50.5)
+    return {">": value > limit, ">=": value >= limit or equal, "<": value < limit, "<=": value <= limit or equal}[op]
 
 
 def event_time(event, probe):
