@@ -1202,7 +1202,8 @@ Read each task this way:
   task without the buyer's rubric or without a penalty item that names a probe, checks of UI text or UI rectangles
   over 25% of the positive weight outside `lead:hud`, no two-sided pair, a task play with an outcome probe and no
   `*_exercised` probe on it, fewer than 2 whole-play invariant probes on 2 task plays, and a task with no
-  `second_solution` note; on a game whose every task has a lead tag, the mix rule with its genre exception (docs/task-strength.md, sections 1 and 7).
+  `second_solution` note, and a probe that selects by a group, tag or name the instruction never states and the start
+  doesn't have; on a game whose every task has a lead tag, the mix rule with its genre exception (docs/task-strength.md, sections 1 and 7).
   `--strength-bar warn` makes these warnings, and a game started before 2026-12-04 06:00 UTC (its workflow.jsonl's
   first row) gets them as warnings by default. A task without a lead tag is held only to carrying one when it was
   first written at or after 2026-12-04 06:00 UTC (its first `task.write` row, else the commit that added it on the

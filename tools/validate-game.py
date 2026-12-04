@@ -2066,7 +2066,12 @@ def check_task(rep, a, label, t, game, has_commit):
     for e in thread_errors(t, len(outcome_probes(t))):
         rep.error(a, f'{label}: {e} (write-tasks section 1: only long threads of multiple edits)')
     report_task_bar(rep, a, label, task_size_errors(t))
-    report_strength(rep, a, label, task_strength.errors(t))
+    start, repo = (t.get('seed') or {}).get('commit'), OPTS.get('repo')
+
+    def in_start(word):  # the start commit's files hold the word: the game already has it (task_strength)
+        return bool(repo and start and (has_commit is None or has_commit(start))
+                    and _git(repo, 'grep', '-q', '-F', '-e', word, start, '--').returncode == 0)
+    report_strength(rep, a, label, task_strength.errors(t, in_start if repo else None))
     if judged:
         rep.note(a, f'{label}: required judge check(s) {judged}: only the judge of the brief\'s looks is required '
                     '(`looks_as_asked`); other judges should be "required": false quality checks')
@@ -2146,6 +2151,7 @@ def check_repo_tasks(rep, repo, files=None):
     if not paths:
         rep.error(a, f'no task files in Tasks/ on {ref} (a game ships at least one; about 10 recommended)')
         return
+    OPTS['repo'] = repo  # check_task reads names in a task's start commit (task_strength.unstated_selects)
     known, current, levels, tags = {}, {'stem': ''}, {}, {}
     try:
         mobile = read_platform(repo) is not None   # a mobile game: its plays never choose the renderer

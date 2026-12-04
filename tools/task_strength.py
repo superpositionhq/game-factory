@@ -179,8 +179,53 @@ def probe_penalties(t):
             and any(kinds.get(n) == 'probe' for n in i.get('checks') or [])]
 
 
-def errors(t):
-    """What a task that carries a lead tag breaks of docs/task-strength.md; [] for a task without one."""
+SELECT_WORDS = ('tag', 'name')  # what a select names a group, tag or name by
+
+
+def _words(value):
+    """(key, word) of every tag or name any select inside `value` (a measure: its select, a and b, a since event's
+    measure, a near point's object) names; a wildcard name by its longest plain run of 3 or more characters."""
+    found = []
+    if isinstance(value, dict):
+        for key in SELECT_WORDS:
+            word = value.get(key)
+            if isinstance(word, str) and word:
+                if key == 'name':
+                    runs = sorted((r for r in word.replace('?', '*').split('*') if len(r) >= 3), key=len)
+                    word = runs[-1] if runs else None
+                if word:
+                    found.append((key, word))
+        for v in value.values():
+            found += _words(v)
+    elif isinstance(value, list):
+        for v in value:
+            found += _words(v)
+    return found
+
+
+def unstated_selects(t, in_start=None):
+    """[(check, key, word)] of the probe selects naming a group, tag or name that neither the instruction states nor
+    the start already has (`in_start`, word -> bool: the start commit's files hold it; none when the validator can't
+    tell, and then none is listed): a solution can't know to make it (a pilot of 2026-12-04 graded a correct build 0.105
+    because its checks selected a group named only in the writer's reference)."""
+    if in_start is None:
+        return []
+    text = str(t.get('instruction') or '').lower()
+    out, seen = [], set()
+    for _, c in _checks(t):
+        if c.get('kind') != 'probe':
+            continue
+        for key, word in _words(c.get('measure')):
+            if (key, word) in seen or word.lower() in text or in_start(word):
+                continue
+            seen.add((key, word))
+            out.append((c.get('name'), key, word))
+    return out
+
+
+def errors(t, in_start=None):
+    """What a task that carries a lead tag breaks of docs/task-strength.md; [] for a task without one. `in_start` (word
+    -> bool): whether the start commit's files hold a word, when the validator has the game's repository."""
     if not isinstance(t, dict):
         return []
     kind = lead(t)
@@ -211,6 +256,10 @@ def errors(t):
         errs.append(f'{len(inv)} whole-play invariant probe(s) on {len(plays)} play(s): at least {MIN_INVARIANTS}, on '
                     f'at least 2 task plays (agg min, max, all or any; every {INVARIANT_EVERY} s or less; a window of '
                     f'at least {round(100 * INVARIANT_SPAN)}% of the play)')
+    for name, key, word in unstated_selects(t, in_start):
+        errs.append(f'check {name} selects by {key} "{word}", which the instruction never states and the start '
+                    'doesn\'t have: a solution can\'t know to make it. Say it in the instruction ("the crates are in the '
+                    'group cargo") or select by what the instruction says')
     if t.get('rubric') and not probe_penalties(t):
         errs.append('no penalty item names a probe: each shortcut the task invites gets a measured counter-check')
     return errs
