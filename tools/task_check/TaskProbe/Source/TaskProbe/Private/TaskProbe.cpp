@@ -266,6 +266,17 @@ void UTaskProbe::LoadInputs(const FString& Path)
 		{
 			continue;
 		}
+		double SeedValue = 0.0;
+		if ((*Obj)->TryGetNumberField(TEXT("seed"), SeedValue))
+		{
+			// a round of a play with hidden seeded rounds (tools/task_rounds.py): the game's global random (FMath::Rand,
+			// FMath::FRand, FMath::RandRange and the SRand stream) seeded with the round's seed here, as the game
+			// instance starts and before its first world begins play; the row sends nothing to the game
+			RoundSeed = static_cast<int64>(FMath::Clamp(SeedValue, 0.0, 2147483647.0));
+			FMath::RandInit(static_cast<int32>(RoundSeed));
+			FMath::SRandInit(static_cast<int32>(RoundSeed));
+			continue;
+		}
 		FScriptedKey K;
 		(*Obj)->TryGetNumberField(TEXT("t"), K.Time);
 		FString Name;
@@ -1600,6 +1611,10 @@ void UTaskProbe::Finish(const FString& Reason)
 	Out->SetNumberField(TEXT("seconds"), Elapsed);
 	Out->SetStringField(TEXT("map"), World ? World->GetMapName() : FString());
 	Out->SetNumberField(TEXT("inputs_sent"), InputsSent);
+	if (RoundSeed >= 0)
+	{
+		Out->SetNumberField(TEXT("seed"), static_cast<double>(RoundSeed));  // the round's seed, as seeded
+	}
 	// only the screenshots on disk, in the order asked for: a judge is never told of a picture that doesn't exist. A
 	// copy of a frame's capture is written now; a `shot` input's picture that isn't on disk is listed as an input that
 	// didn't land, an evenly spaced one's only logged

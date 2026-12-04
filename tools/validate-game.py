@@ -43,6 +43,7 @@ class Report:
 
 # ---- a small JSON Schema subset validator (type, required, properties, additionalProperties: false, minProperties,
 # ---- enum, const, pattern, minLength, minimum, items, minItems, $ref "#/$defs/...") --------------------------------
+import task_rounds  # noqa: E402  (tools/task_rounds.py, beside this file)
 import task_rubric  # noqa: E402
 import task_strength  # noqa: E402  (tools/task_strength.py, beside this file)
 from writer_checks import _is, check_schema, check_errors, score_errors, task_checks
@@ -1664,7 +1665,25 @@ def task_semantic_errors(t):
                 errs.append(f'check {n} needs {missing}, which come later or do not exist')
             seen.add(n)
     return errs + play_after_errors(checks) + play_continues_errors(checks) + render_errors(checks) \
-        + looks_judge_errors(t)
+        + looks_judge_errors(t) + round_errors(checks)
+
+
+def round_errors(checks):
+    """Hidden seeded rounds (tools/task_rounds.py, docs/task-probes.md): a play's rounds and its "$name" values agree,
+    every round it can draw is a valid play (the schema's TaskPlay and task_play_errors), and a rounds play is a probe's
+    alone, which no other play runs after or continues."""
+    def valid_play(n, play):
+        return [*check_schema(play, {"$ref": "#/$defs/TaskPlay"}, SCHEMAS["game-task"]), *task_play_errors(n, play, {})]
+
+    found = task_rounds.task_errors(checks, valid_play)
+    rounded = {c["play"]["name"] for c in checks if c.get("kind") == "probe" and isinstance(c.get("play"), dict)
+               and c["play"].get("rounds") is not None}
+    for c in checks:
+        for p in [c.get("play"), *((c.get("plays") or []) if c.get("kind") == "judge" else [])]:
+            if isinstance(p, dict) and p.get("continues") in rounded:
+                found.append(f"task play {p.get('name')} continues {p['continues']}, a play with rounds: each round "
+                             "is its own launch, so no play continues one")
+    return found
 
 
 LOOKS_JUDGE = 'looks_as_asked'     # the one judge of the brief's looks (write-tasks section 5)

@@ -294,6 +294,9 @@ def play(p):
     every, after, continues, fresh, attended, first_on_start, saves)."""
     if isinstance(p, str):
         return p
+    if p.get("rounds") is not None:  # its inputs as written ("$name" values): each round's are filled in (task_rounds)
+        return {**play({**{k: v for k, v in p.items() if k != "rounds"}, "inputs": []}),
+                "inputs": list(p.get("inputs") or []), "rounds": p["rounds"]}
     return {"name": p["name"], "seconds": int(p["seconds"]), "inputs": inputs(p.get("inputs")), "map": p.get("map"),
             "args": list(p.get("args") or []), "every": float(p["every"]) if p.get("every") is not None else None,
             "after": list(p.get("after") or []), "continues": p.get("continues"), "fresh": p.get("fresh") is True,

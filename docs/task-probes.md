@@ -202,6 +202,40 @@ Words used here:
   are taken only there.
 - `"trace"`: retired with the `trace` probe (section 2.12); never use it.
 
+#### Hidden seeded rounds (`rounds`)
+
+A behaviour the instruction states over a range ("a crate dropped anywhere on the deck stays where it lands", "from
+any of the three lanes") is checked on many instances of it. A task play may declare `rounds`: `count` (2 to 20, the
+rounds a grade plays) and `vary`, 1 to 8 named ranges, each `[low, high]` (a number drawn evenly) or an
+object of `choices` (2 to 20 numbers, words or booleans, one picked evenly). An input value may then be `"$name"`: a
+point's coordinate (`at`, `face`), a teleport's place and `yaw`, an `offset`, a `damage`, a set's `value`. Nowhere
+else: a measure or an expect never names one.
+
+```json
+{"name": "drop_anywhere", "seconds": 6, "every": 0.1,
+ "rounds": {"count": 8, "vary": {"x": [-550, 550], "y": [-250, 250]}},
+ "inputs": [{"t": 1, "pin": {"tag": "Crate"}, "hold": 0.2, "at": {"xyz": ["$x", "$y", 200]}}]}
+```
+
+The play is played once per round, each from a fresh launch, its `"$name"` values drawn from the round's seed
+(`tools/task_rounds.py`: the same draw in the checker and in the Lab), and the game's global random (`FMath::Rand`,
+`FMath::FRand`, `FMath::RandRange`, the `FMath::SRand` stream) seeded with that seed as the game instance starts,
+before its first world begins play; an `FRandomStream` the game makes keeps its own seed. A probe on the play reads
+each round alone, against the one line: a literal, or a calibrated one made from the median of the start's rounds and
+of the reference's.
+
+- The task check plays seeds 0 to 7: the reference passes every one of them, the start fails every one.
+- The Lab's VM check draws 20 seeds of its own: the reference must pass 95 % of them and the start fail 95 %. A
+  solution's grade draws `count` seeds of its own, never 0 to 7, different on every run; a probe passes there when
+  most of its rounds pass. A game that handles only seeds 0 to 7 (their spots written into its code) passes the task
+  check and fails in the Lab.
+- A round whose input didn't land (its staged actor never appeared) or that wrote no probe file is drawn again with
+  another seed, twice at most.
+- A rounds play is a probe's alone: no judge plays it, it takes no `after`, `continues`, `first_on_start` or `saves`,
+  no play runs after it or continues it, and neither a `seen` nor an `asset` measure reads its rounds.
+- The probe reads the round's seed from its inputs' first row, one with `t` 0 and a `seed`, before anything else runs, and its
+  `probe.json` names that seed; the row sends nothing to the game.
+
 ### 1.2 Thresholds (`expect`)
 
 `op` is one of `>`, `>=`, `<`, `<=`, `==`, `!=`. The threshold is one of:
