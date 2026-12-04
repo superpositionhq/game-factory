@@ -327,7 +327,9 @@ controller's touch input). A spot whose widget isn't on screen is listed in prob
 `drag`). Since Lab game grader 1.50.3 a tap or a drag on a widget may say what a click may: `"optional": true`, no
 miss when no widget matches it (a widget the game shows only in some states), and `"disabled": true`, landed when its
 button is shown but disabled (a button the game disables by design); each excuses only its own reason, and only on a
-widget. A UMG button is also found by its own caption (a whole caption first, then its first line). Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
+widget. A UMG button is also found by its own caption (a whole caption first, then its first line). Since Lab game grader 1.50.4 a touch's widget no widget or button
+matches goes to the one place on screen whose text reads it (a whole text, then a text's first line), as a click's
+does; text shown in two places or more is still a miss. Android's back button is the key `Android_Back`. A desktop build takes touches too, so they are allowed in
 any task; a mobile game is played by touch, so its tasks' plays drive it with touches and `Android_Back`, never
 with a key or the mouse.
 
