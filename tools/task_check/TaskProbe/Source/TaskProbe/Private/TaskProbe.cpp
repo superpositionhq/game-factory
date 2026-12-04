@@ -591,6 +591,18 @@ void UTaskProbe::HoldInPlace(UWorld* World, ELevelTick TickType, float DeltaSeco
 
 void UTaskProbe::SendInput(const FScriptedKey& K, UWorld* World, APlayerController* PC)
 {
+	bSentInput = true;
+	if (K.Kind == EScriptedKind::Key)
+	{
+		if (K.bPress)
+		{
+			HeldKeys.Add(K.Key);
+		}
+		else
+		{
+			HeldKeys.Remove(K.Key);
+		}
+	}
 	switch (K.Kind)
 	{
 	case EScriptedKind::Key:
@@ -1569,6 +1581,14 @@ bool UTaskProbe::Tick(float DeltaTime)
 		}
 	}
 	Touching.RemoveAll([](const FTouching& T) { return T.bFinished; });
+	if (Queries && Queries->Tracks())
+	{
+		// (game grader 1.52.0) a track's actors read this tick, with whether the play is acting on the game: a key held,
+		// an input sent this tick, a move or a touch under way, an actor held or pinned in place
+		const bool bInput = bSentInput || HeldKeys.Num() > 0 || Moving.Num() > 0 || Touching.Num() > 0 || HoldHandle.IsValid();
+		Queries->Track(World, PC, Elapsed, bInput);
+	}
+	bSentInput = false;
 
 	if (Elapsed >= NextTrack)
 	{

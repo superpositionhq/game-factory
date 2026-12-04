@@ -1,0 +1,186 @@
+"""Per-tick tracks of bodies and what they are reduced to (game grader 1.52.0; docs/planning/2026-12-03_verifier-strength/
+decisions.md, WP2): the reducers every engine's `track` measure uses, and `agree`, which relates two measures of one
+play over time. Only the standard library: an exported folder carries it.
+
+A track is the list of one body's frames during a play, one per tick of the game's clock: (t, position, velocity,
+contacts, input). Each engine's plugin reads them in its own axes and units; `frames` turns a query's samples into
+frames in metres with the up axis last (z), so the reducers are one code for every engine:
+
+- free_fall: the largest error, as a share of g, of the body's vertical acceleration from -g over its airborne frames
+  (no contact, no input) in runs of AIRBORNE or more, the first and last EDGE frames of each run left out (a contact's
+  start and end). 0 for a body never airborne. A canned fall at constant speed, or one damped to a crawl, reads near 1.
+- energy_gain: the largest rise of mechanical energy per kg (J/kg: m^2/s^2) between a frame and a later one with no
+  input between them. A passive body never gains energy; a scripted bounce that keeps its height reads above 0. A rise
+  smaller than RISE_FLOOR of what the body ever had is the engine's own noise and reads 0.
+- still_after: the largest distance (m) the body moves from where it is `settle` seconds after its last disturbance (the
+  last frame with input or a change in its contact count) to the play's end; a move that returns within RECOVER frames
+  is excused (a solver's one-frame slip). A body that creeps or drifts reads above 0; inf when it never settled within
+  the play (its check fails, and an exercise minimum says why).
+- jitter: how many frames are visible shaking: on any axis, in a run of SHAKE or more second differences of position in a
+  row, each above `noise` (m) and reversing the one before. A fall, a slide or a bounce reads 0.
+- agree: the share of sample pairs where series a equals series b within `tolerance`, b read `lag` samples later (a
+  HUD number and the state it shows). A sample either side read nothing for counts as a disagreement."""
+
+import math
+
+REDUCERS = ("free_fall", "energy_gain", "still_after", "jitter")
+AIRBORNE = 5  # frames in a row a body is airborne, at least, for its acceleration to be read
+EDGE = 1  # frames left out at each end of an airborne run (where contact starts or ends)
+RECOVER = 3  # frames within which a move that comes back is excused (still_after)
+RISE_FLOOR = 0.01  # a rise of energy under this share of the most the body had is the engine's noise (energy_gain)
+STILL_NOISE = 0.002  # m: a move this small is no move (still_after's return)
+SHAKE = 4  # second differences in a row, each reversing the one before, that are shaking (jitter)
+
+
+def frames(rows, up, scale):
+    """[{t, pos, vel, contacts, input}] of one body's raw frames `rows` ([t, x, y, z, vx, vy, vz, contacts, input], in
+    the engine's own axes and units), in metres with the up axis last: `up` is the index (0, 1, 2) of the engine's up
+    axis, `scale` the metres in one of its units (Unreal 0.01, Godot and Unity 1). Any malformed row makes the whole body unreadable."""
+    out = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 9 or not all(
+            isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) for v in row[:9]
+        ) or row[7] < 0 or row[7] != int(row[7]) or row[8] not in (0, 1):
+            return []  # incomplete or corrupt evidence must not become a passing shorter track
+        order = [i for i in range(3) if i != up] + [up]
+        pos = [row[1 + i] * scale for i in order]
+        vel = [row[4 + i] * scale for i in order]
+        out.append({"t": float(row[0]), "pos": pos, "vel": vel, "contacts": int(row[7]), "input": bool(row[8])})
+    out.sort(key=lambda f: f["t"])
+    if any(a["t"] >= b["t"] for a, b in zip(out, out[1:])):
+        return []
+    return out
+
+
+def _airborne_runs(track):
+    run = []
+    for row in track:
+        if row["contacts"] == 0 and not row["input"]:
+            run.append(row)
+            continue
+        if len(run) >= AIRBORNE:
+            yield run
+        run = []
+    if len(run) >= AIRBORNE:
+        yield run
+
+
+def free_fall(track, g):
+    """The largest share-of-g error of a body's vertical acceleration from -g over its airborne frames; 0 when it is
+    never airborne long enough to read."""
+    worst = 0.0
+    for run in _airborne_runs(track):
+        run = run[EDGE:len(run) - EDGE]
+        for a, b, c in zip(run, run[1:], run[2:]):
+            h1, h2 = b["t"] - a["t"], c["t"] - b["t"]
+            if h1 <= 0 or h2 <= 0:
+                continue
+            acc = 2 * ((c["pos"][2] - b["pos"][2]) / h2 - (b["pos"][2] - a["pos"][2]) / h1) / (h1 + h2)
+            worst = max(worst, abs(acc + g) / g)
+    return worst
+
+
+def energy(row, g):
+    """A frame's mechanical energy per kg (J/kg): kinetic and potential, above the play's own zero."""
+    return 0.5 * sum(v * v for v in row["vel"]) + g * row["pos"][2]
+
+
+def energy_gain(track, g):
+    """The largest rise of energy per kg between a frame and a later one with no input between them, under the
+    engine's noise read as 0."""
+    worst, low, most = 0.0, None, 0.0
+    if not track:
+        return 0.0
+    base = min(energy(r, g) for r in track)
+    for row in track:
+        if row["input"]:
+            low = None
+            continue
+        e = energy(row, g) - base
+        most = max(most, e)
+        low = e if low is None else min(low, e)
+        worst = max(worst, e - low)
+    return worst if worst > RISE_FLOOR * most else 0.0
+
+
+def still_after(track, settle):
+    """The largest distance a body moves from its rest place, `settle` s after its last disturbance; a move that comes
+    back within RECOVER frames excused; inf when it never settled within the play."""
+    last = track[0]["t"] if track else 0.0
+    for a, b in zip(track, track[1:]):
+        if b["input"] or a["contacts"] != b["contacts"]:
+            last = b["t"]
+    rest = [r for r in track if r["t"] >= last + settle]
+    if not rest:
+        return math.inf
+    home = rest[0]["pos"]
+    away = [math.dist(home, r["pos"]) for r in rest]
+    worst, i = 0.0, 0
+    while i < len(away):
+        if away[i] <= STILL_NOISE:
+            i += 1
+            continue
+        j = i
+        while j < len(away) and away[j] > STILL_NOISE:
+            j += 1
+        if j - i > RECOVER or j == len(away):  # a move that stayed away, or never came back before the play ended
+            worst = max(worst, max(away[i:j]))
+        i = j
+    return worst
+
+
+def jitter(track, noise):
+    """Frames of visible shaking: on any axis, frames in a run of SHAKE or more second differences in a row, each above
+    `noise` (m) and of the sign opposite to the one before. A fall (gravity alone is above any visible noise at 30
+    ticks a second), a slide and a bounce (one impact: a single reversal) never make such a run; a body shaken back and
+    forth by script makes one as long as the shaking."""
+    frames_shaking = 0
+    for k in range(3):
+        run, prev = 0, 0.0
+        for a, b, c in zip(track, track[1:], track[2:]):
+            d2 = c["pos"][k] - 2 * b["pos"][k] + a["pos"][k]
+            if abs(d2) <= noise:
+                run, prev = 0, 0.0
+                continue
+            run = run + 1 if prev and (d2 > 0) != (prev > 0) else 1
+            prev = d2
+            if run >= SHAKE:
+                frames_shaking += 1
+    return float(frames_shaking)
+
+
+def reduce(reducer, track, g, settle=1.0, noise=0.002):
+    """One body's track as its reducer's number (REDUCERS); None for a track with fewer than 3 frames."""
+    if len(track) < 3:
+        return None
+    if reducer == "free_fall":
+        return free_fall(track, g)
+    if reducer == "energy_gain":
+        return energy_gain(track, g)
+    if reducer == "still_after":
+        return still_after(track, settle)
+    if reducer == "jitter":
+        return jitter(track, noise)
+    raise ValueError(f"no track reducer {reducer}")
+
+
+def agree(a, b, tolerance=0.0, lag=0):
+    """The share of pairs (a's value, b's value `lag` samples later) that are equal within `tolerance`; None when there
+    is no pair (the play took fewer samples than the lag)."""
+    pairs = list(zip(a, b[lag:]))
+    if not pairs or not any(x is not None for x, _ in pairs) or not any(y is not None for _, y in pairs):
+        return None
+    return sum(1 for x, y in pairs if x is not None and y is not None and abs(x - y) <= tolerance) / len(pairs)
+
+
+def agree_series(a, b, tolerance=0.0, lag=0, window=None):
+    """Align by sample time before applying lag; a missing tick is not silently paired with a later tick.
+
+    Missing values in a partly read series disagree. A wholly unread side is not measured. The lag can read beyond
+    the window, which restricts a's times only. The final lag ticks have no later partner and are left out.
+    """
+    left, right = dict(a), dict(b)
+    times = sorted(left.keys() | right.keys())
+    pairs = [(left.get(t), right.get(times[i + lag])) for i, t in enumerate(times)
+             if i + lag < len(times) and (window is None or window[0] <= t <= window[1])]
+    return agree([x for x, _ in pairs], [y for _, y in pairs], tolerance)
