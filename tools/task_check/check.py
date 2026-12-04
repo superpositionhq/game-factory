@@ -39,6 +39,7 @@ import secrets
 import time
 from pathlib import Path
 
+import task_rounds  # tools/task_rounds.py (the checker runs with tools/ on its path)
 import task_rubric  # tools/task_rubric.py (the checker runs with tools/ on its path)
 
 from . import FORMAT, judges, probes, seeds, seen, source, tasks, unreal, verdict
@@ -210,6 +211,7 @@ class Side:
         self.files_plan = probes.files_plan(task)  # {task play: [glob]} of its files measures
         self._build = None
         self.played = {}  # play name -> unreal.Played
+        self.rounds = {}  # a rounds play's name -> [(seed, values, the round's play)] (task_rounds), as played
         self.sessions = {}  # a continuing task play's name -> what its first session left (session)
         # the start's side, for a play whose first sessions are played on the start (first_on_start); None: this side
         # is the start's, or none was given (its sessions are then played on this side)
@@ -324,7 +326,8 @@ class Side:
         serves."""
         name = play if isinstance(play, str) else play["name"]
         every = None if isinstance(play, str) else play["every"]
-        queries = probes.query_file(self.plan.get(name, []), every)
+        planned = name if isinstance(play, str) else play.get("of", name)  # a round's: its rounds play's queries
+        queries = probes.query_file(self.plan.get(planned, []), every)
         if isinstance(play, str):
             seconds, shots, inputs = own_play(play, self.project)
             return self._play(name, seconds, shots, inputs, queries=queries)
@@ -364,15 +367,40 @@ class Side:
                     self.kept_saves[name] = ended.saves or {}
             self.sessions[name] = said if unclean is None else {**said, "clean": False, "play": unclean["play"],
                                                                 "text": unclean["text"]}
-        shots = judges.play_shots(self.task).get(name, 2)  # as the grader plays it: a judge showing it asks more
+        shots = judges.play_shots(self.task).get(planned, 2)  # as the grader plays it: a judge showing it asks more
         if self.watching == f"play_{name}":
             shots = max(shots, WATCH_SHOTS)  # a watched play leaves a strip of pictures to look at afterwards
+        # a round's play: the round's seed sent first, which seeds the game's global random (task_rounds)
+        sent = ([task_rounds.seed_row(play["seed"])] if play.get("seed") is not None else []) + (play["inputs"] or [])
         # a `fresh` play starts from a cleared save: what earlier plays of the side saved never changes its start
-        return self._play(f"play_{name}", play["seconds"], shots, play["inputs"] or None, map=play["map"],
+        return self._play(f"play_{name}", play["seconds"], shots, sent or None, map=play["map"],
                           queries=queries, args=play["args"], every=every, waits=tasks.waited(play),
                           fresh=play.get("fresh") is True, attended=play.get("attended") is True,
                           saves=self.carried_saves.get(name) if on_start else None, stage=play.get("saves"),
-                          files=self.files_plan.get(name, ()))
+                          files=self.files_plan.get(planned, ()))
+
+    def rounds_of(self, play):
+        """[(seed, values, the round's play)] of rounds play `play`: the writer's seeds (task_rounds.WRITER_SEEDS),
+        each round played once from a fresh launch with its seed sent first; one whose play missed an input or wrote
+        no probe file drawn again with a derived seed, at most task_rounds.REDRAWS times (the last one kept)."""
+        if play["name"] not in self.rounds:
+            found = []
+            for seed in task_rounds.WRITER_SEEDS:
+                for attempt in range(task_rounds.REDRAWS + 1):
+                    drawn = seed if attempt == 0 else task_rounds.redraw(seed, attempt)
+                    values = task_rounds.values(play["rounds"]["vary"], drawn)
+                    one = {**tasks.play(task_rounds.round_play(play, drawn, values)), "seed": drawn,
+                           "of": play["name"]}
+                    p = self.probe_play(one) if self.built() else None
+                    if p is None or (p.probe is not None and not probes.missed(p.probe)):
+                        break
+                found.append((drawn, values, one))
+            self.rounds[play["name"]] = found
+        return self.rounds[play["name"]]
+
+    def round_values(self, check):
+        """[(seed, value or None, why none)] of probe `check` on a rounds play, one per round."""
+        return [(seed, *self.value({**check, "play": one})) for seed, _, one in self.rounds_of(check["play"])]
 
     def start_saves(self, play):
         """(on the start's side) ({path: bytes} of the save state task play `play`'s sessions left here, their session
@@ -470,6 +498,10 @@ class Side:
         if not self.built():
             return None, f"{self.why_unbuilt()}, so it wasn't played"
         play = check["play"]
+        if isinstance(play, dict) and play.get("rounds") is not None:  # its rounds' median
+            found = self.round_values(check)
+            value = task_rounds.median(v for _, v, _ in found)
+            return value, None if value is not None else next((w for _, _, w in found if w), "no round measured")
         p = self.probe_play(play)
         carried = self.carried(play)
         if carried:
@@ -510,6 +542,28 @@ class Grade:
             raise found
         return found
 
+    def rounds_check(self, check, limit, start, fix):
+        """A probe on a play with rounds (task_rounds): each of the writer's rounds against the line (a relative one
+        made from the medians of the start's and the reference's rounds); the reference passes when at least
+        task_rounds.SHARE of its rounds pass, the start passes when more than 1 - SHARE of its rounds do (it must fail
+        SHARE of them), as the Lab's VM check holds them on its own rounds."""
+        if not self.side.built():
+            return False, f"{self.side.why_unbuilt()}, so it wasn't played"
+        op, rows = check["expect"]["op"], []
+        for seed, value, why in self.side.round_values(check):
+            rows.append({"seed": seed, "value": value, "passed": value is not None and verdict.passes(value, op, limit),
+                         **({"why": why} if why else {})})
+        passed = sum(1 for r in rows if r["passed"])
+        self.measured[check["name"]] = {"value": task_rounds.median(r["value"] for r in rows), "threshold": limit,
+                                        "start": start, "fix": fix, "rounds": rows}
+        share = passed / len(rows)
+        ok = share > 1 - task_rounds.SHARE + 1e-9 if self.mode == "start" else share >= task_rounds.SHARE - 1e-9
+        detail = verdict.describe(check, self.measured[check["name"]]["value"], limit, start, fix)
+        failed = next((r for r in rows if not r["passed"]), None)
+        return ok, detail.replace(" | measured ", f" | {task_rounds.said(passed, len(rows))}, median ", 1) + (
+            f"; seed {failed['seed']} measured {probes.fmt(failed['value'])}" + (
+                f": {failed['why']}" if failed.get("why") else "") if failed else "")
+
     def probe_check(self, check):
         if seen.is_seen(check):  # a trusted side's reading that the Lab makes a task error
             broken = self.seen_untrusted(check)
@@ -526,6 +580,8 @@ class Grade:
             if not (seen.is_seen(check) and seen.unanswered(str(exc))):  # (a seen check waits for its answers)
                 self.uncalibrated[check["name"]] = str(exc)
             return False, f"uncalibrated: {exc}"
+        if isinstance(check["play"], dict) and check["play"].get("rounds") is not None:
+            return self.rounds_check(check, limit, start, fix)
         value, why = self.side.value(check)
         self.measured[check["name"]] = {"value": value, "threshold": limit, "start": start, "fix": fix}
         landed = self.landing(check["play"])
@@ -570,8 +626,8 @@ class Grade:
         """None when task play `play`'s inputs all landed on the graded side (or it can't say, or `play` is look, drive
         or editor); else (why it is a task error, or None; the check's detail when it isn't): a missed input fails the
         check as the graded game's, unless the reference's play missed one too (reference_unlanded)."""
-        if isinstance(play, str) or not self.side.built():
-            return None
+        if isinstance(play, str) or not self.side.built() or play.get("rounds") is not None:
+            return None  # (a round that missed an input is drawn again: Side.rounds_of)
         found = self.side.probe_play(play)
         if self.side is self.reference and self.reference.carried(play):  # the task's own fix carries nothing over
             return self.reference.carried(play), None
