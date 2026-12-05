@@ -429,7 +429,7 @@ class Project:
         return found
 
     def play(self, seconds, shots, timeout, map=None, inputs=None, queries=None, args=(), every=None, session=False,
-             fresh=False, attended=False, watch=False, saves=None, stage=None, keep_saves=False, files=()):
+             fresh=False, attended=False, watch=False, saves=None, stage=None, keep_saves=False, files=(), ends=None):
         """The game for `seconds` of game time through the plugin: offscreen at a fixed 30 fps, `shots` screenshots,
         `inputs` sent at their times, `queries` (probes.query_file) sampled; a Played. `session`: a first session (a
         task play another `continues`): the game's save state (SAVES) is cleared before it, and the Played lists the
@@ -474,6 +474,8 @@ class Project:
             argv.append(f"-TaskProbeQueries={asked}")
         if every:
             argv.append(f"-TaskProbeEvery={every:g}")
+        if ends == "killed":
+            argv.append("-TaskProbeKill")
         argv += [a.replace(SAVED_ARG, str(self.folder / "Saved")) for a in args]
         if session or fresh or saves is not None:  # the game's save state cleared first (and then given)
             for folder in SAVES:

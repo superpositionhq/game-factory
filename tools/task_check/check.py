@@ -89,7 +89,13 @@ NOT_PACKAGED = "taken to pass: the checker doesn't package, and a start that bui
 SKIP = {"Binaries", "Intermediate", "Saved", "DerivedDataCache", ".git", ".vs"}  # left out of file_exists
 
 
-def session(first, named):
+def killed_at_end(played):
+    """Whether the probe recorded a scheduled kill and the process exited."""
+    return ((played.probe or {}).get("ended") == "killed" and not played.timed_out
+            and played.exit_code in (0, -9, 137))
+
+
+def session(first, named, ends=None):
     """What a continuing play's first session (play `named`, an unreal.Played) left for it: {play, clean, text,
     saved}. Clean: it ran its time out, or the game quit by its own action (the probe ended at the game's shutdown,
     exit 0, no crash), so the game's own save-on-quit ran; saved: the files it wrote under Saved."""
@@ -97,15 +103,20 @@ def session(first, named):
     crashed = fatal(first.log)
     ok = first.probe is not None and probe.get("ended") == "time" and not crashed
     clean = ok or (probe.get("ended") == "shutdown" and first.exit_code == 0 and not crashed and not first.timed_out)
+    if ends == "killed":
+        clean = killed_at_end(first) and not crashed
     text = "timed out" if first.timed_out else "crashed" if crashed else "wrote no probe file" if first.probe is None \
         else f"ended by {probe.get('ended')} at {probes.fmt(probes.ended(probe))} s, exit {first.exit_code}"
-    return {"play": named, "clean": bool(clean), "text": text, "saved": first.saved}
+    return {"play": named, "clean": bool(clean), "text": text, "saved": first.saved,
+            **({"ends": ends} if ends and not clean else {})}
 
 
 def session_unclean(found):
     """Why a continuing play's first session (session) didn't end cleanly, or None."""
     if found["clean"]:
         return None
+    if found.get("ends") == "killed":
+        return f"its first session (play {found['play']}) did not reach the scheduled kill ({found['text']})"
     return f"its first session (play {found['play']}) did not end cleanly ({found['text']}), so the game never " \
            "quit as a player's game does and nothing it should have saved can be trusted"
 
@@ -281,7 +292,7 @@ class Side:
         self.project.warm(WARM_SECONDS, WARM_TIMEOUT, map)
 
     def _play(self, name, seconds, shots, inputs=None, map=None, queries=None, args=(), every=None, waits=0.0,
-              session=False, fresh=False, attended=False, saves=None, stage=None, keep_saves=False, files=()):
+              session=False, fresh=False, attended=False, saves=None, stage=None, keep_saves=False, files=(), ends=None):
         """A play, once per name, after its map's warm-up; it may take its own seconds, PLAY_MARGIN and `waits` (the
         real seconds a task play's waits add), as in the cloud; `session`: a continuing play's first session,
         played on a cleared save (unreal.Project.play); `fresh`: a task play marked `fresh`, played on a cleared save
@@ -300,7 +311,10 @@ class Side:
                                       **({"stage": stage} if stage else {}),
                                       **({"keep_saves": True} if keep_saves else {}),
                                       **({"files": list(files)} if files else {}),
-                                      **({"watch": True} if name == self.watching else {}))
+                                      **({"watch": True} if name == self.watching else {}),
+                                      **({"ends": ends} if ends else {}))
+            if ends:
+                found.ends = ends
             self.played[name] = found
             waited = getattr(found, "waited", 0.0)
             self.log(f"  {self.name}: played {name} in {found.seconds:.0f} s"
@@ -371,13 +385,12 @@ class Side:
                                    first["seconds"], 1, first["inputs"] or None, map=first["map"],
                                    args=first["args"], every=first["every"], waits=tasks.waited(first),
                                    session=i == 0, attended=first.get("attended") is True,
-                                   keep_saves=bool(last and play.get("first_on_start")))
-                said = session(ended, first["name"])
+                                   keep_saves=bool(last and play.get("first_on_start")), ends=first.get("ends"))
+                said = session(ended, first["name"], ends=first.get("ends"))
                 unclean = unclean or (None if said["clean"] else said)
                 if last and play.get("first_on_start"):
                     self.kept_saves[name] = ended.saves or {}
-            self.sessions[name] = said if unclean is None else {**said, "clean": False, "play": unclean["play"],
-                                                                "text": unclean["text"]}
+            self.sessions[name] = said if unclean is None else {**unclean, "saved": said["saved"]}
         shots = judges.play_shots(self.task).get(planned, 2)  # as the grader plays it: a judge showing it asks more
         if self.watching == f"play_{name}":
             shots = max(shots, WATCH_SHOTS)  # a watched play leaves a strip of pictures to look at afterwards
@@ -388,7 +401,7 @@ class Side:
                           queries=queries, args=play["args"], every=every, waits=tasks.waited(play),
                           fresh=play.get("fresh") is True, attended=play.get("attended") is True,
                           saves=self.carried_saves.get(name) if on_start else None, stage=play.get("saves"),
-                          files=self.files_plan.get(planned, ()))
+                          files=self.files_plan.get(planned, ()), ends=play.get("ends"))
 
     def rounds_of(self, play):
         """[(seed, values, the round's play)] of rounds play `play`: the writer's seeds (task_rounds.WRITER_SEEDS),
@@ -514,6 +527,8 @@ class Side:
             value = task_rounds.median(v for _, v, _ in found)
             return value, None if value is not None else next((w for _, _, w in found if w), "no round measured")
         p = self.probe_play(play)
+        if getattr(p, "ends", None) == "killed" and (not killed_at_end(p) or fatal(p.log)):
+            return None, "the play did not reach the scheduled kill"
         carried = self.carried(play)
         if carried:
             return None, carried
@@ -643,6 +658,8 @@ class Grade:
     @staticmethod
     def finished(p):
         """Whether a play ran its whole time (no crash, no early end)."""
+        if getattr(p, "ends", None) == "killed":
+            return killed_at_end(p) and not fatal(p.log)
         return p.probe is not None and p.probe.get("ended") == "time" and not fatal(p.log)
 
     def landing(self, play):
@@ -658,6 +675,9 @@ class Grade:
         if unclean:
             broken = self.reference_unlanded(play)
             return (broken, None) if broken else (None, f"the play's {unclean.removeprefix('its ')}")
+        if play.get("ends") == "killed" and not self.finished(found):
+            broken = self.reference_unlanded(play)
+            return (broken, None) if broken else (None, "the play did not reach the scheduled kill")
         rows = probes.missed(found.probe)
         if not rows:
             return None
@@ -676,6 +696,8 @@ class Grade:
         carried = ref.carried(play)
         if carried:
             return carried
+        if play.get("ends") == "killed" and not self.finished(found):
+            return f"the reference's play {play['name']} did not reach the scheduled kill"
         rows = probes.missed(found.probe) if self.finished(found) else None
         if not rows:
             return None

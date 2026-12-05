@@ -1030,7 +1030,7 @@ PLAY_ARG = re.compile(r'^-([A-Za-z][A-Za-z0-9]{0,40})(=([A-Za-z0-9_.:=,-]{1,60}|
 DENIED_PLAY_ARGS = {'execcmds', 'run', 'nullrhi', 'log', 'unattended', 'renderoffscreen', 'resx', 'resy', 'benchmark',
                     'fps', 'game', 'windowed'}
 TASK_PLAY_DEFAULTS = {'inputs': [], 'map': None, 'args': [], 'every': None, 'after': None, 'continues': None,
-                      'fresh': None, 'attended': None, 'first_on_start': None, 'saves': None}
+                      'fresh': None, 'attended': None, 'first_on_start': None, 'saves': None, 'ends': None}
 
 
 PIECE_TRIANGLES = ('triangles', 'visible_triangles')  # pieces fields whose threshold is never a literal
