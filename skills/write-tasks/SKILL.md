@@ -1602,3 +1602,7 @@ Exercise the contact in the play: drop the cargo, fire the ball, fire the shot. 
 reference and a second correct build (another collider shape) must pass it, and a deliberately wrong build must fail
 it: cargo with its collision off sunk into the bed, a ball moved by script through a thin wall, damage dealt from metres
 away.
+
+For recovery after abrupt termination, set `"ends": "killed"` on the play that makes progress
+and name it in the next play's `continues`. Test that the restored state passes when progress is
+saved during play and fails when the game writes only on shutdown.

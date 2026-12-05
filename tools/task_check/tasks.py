@@ -353,7 +353,7 @@ def play(p):
             "args": list(p.get("args") or []), "every": float(p["every"]) if p.get("every") is not None else None,
             "after": list(p.get("after") or []), "continues": p.get("continues"), "fresh": p.get("fresh") is True,
             "attended": p.get("attended") is True, "first_on_start": p.get("first_on_start") is True,
-            "saves": p.get("saves")}
+            "saves": p.get("saves"), **({"ends": p["ends"]} if p.get("ends") else {})}
 
 
 def task_plays(task):

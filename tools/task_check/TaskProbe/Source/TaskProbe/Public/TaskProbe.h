@@ -224,6 +224,7 @@ private:
 	TSharedPtr<class FTaskProbeQueries> Texts;  // reads the texts on screen for a click by its text (only with a click)
 	TSharedPtr<class FTaskProbeQueries> Queries;  // only with -TaskProbeQueries
 	bool bDone = false;
+	bool bKill = false;
 	bool bStarted = false;  // the first world has begun play: the clock runs from then on
 	bool bCursorSet = false;
 	int32 FramesWaited = 0;  // at the end, frames waited for a screen sample's frame

@@ -34,6 +34,12 @@
 #include "Serialization/JsonWriter.h"
 #include "UnrealClient.h"
 #include "Widgets/SViewport.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#else
+#include <signal.h>
+#include <unistd.h>
+#endif
 #if PLATFORM_LINUX && WITH_EDITOR
 #include "ShaderCompiler.h"
 #endif
@@ -202,6 +208,7 @@ void UTaskProbe::Initialize(FSubsystemCollectionBase& Collection)
 		OutDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TaskProbe"));
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("-TaskProbeSeconds="), Seconds);
+	bKill = FParse::Param(FCommandLine::Get(), TEXT("TaskProbeKill"));
 	FParse::Value(FCommandLine::Get(), TEXT("-TaskProbeShots="), Shots);
 	FParse::Value(FCommandLine::Get(), TEXT("-TaskProbeEvery="), Every);
 	Seconds = FMath::Clamp(Seconds, 1.0, 1200.0);  // a play's seconds, up to checks.PLAY_SECONDS (game grader 1.18.0)
@@ -1652,6 +1659,20 @@ bool UTaskProbe::Tick(float DeltaTime)
 		++ShotsTaken;
 	}
 
+	if (bKill && Elapsed >= Seconds)
+	{
+		Finish(TEXT("killed"));
+		if (GLog)
+		{
+			GLog->Flush();
+		}
+#if PLATFORM_WINDOWS
+		::TerminateProcess(::GetCurrentProcess(), 0);
+#else
+		::kill(::getpid(), SIGKILL);
+#endif
+		return false;
+	}
 	if (Elapsed >= Seconds + 0.5)
 	{
 		// a screen sample reads the frame drawn after it: the last one waits for that frame (a few frames at most)
@@ -1675,7 +1696,10 @@ bool UTaskProbe::Tick(float DeltaTime)
 void UTaskProbe::Finish(const FString& Reason)
 {
 	bDone = true;
-	LiftTouches();
+	if (Reason != TEXT("killed"))
+	{
+		LiftTouches();
+	}
 	Watch(nullptr, nullptr, true);
 	for (const FScriptedKey& K : Again)
 	{

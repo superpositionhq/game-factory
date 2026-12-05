@@ -172,6 +172,10 @@ Words used here:
     `-unattended` flag every other play gets. A game may read that flag as an automated run and hide its menus or skip
     its saves; mark a play attended only when the game does so and the play needs what it hides or skips. When a play
     `continues` an attended play, that play's first session is launched attended too.
+  - `ends` (optional): set `"ends": "killed"` on the play that makes progress you want to recover.
+    The probe records the play and forcibly ends the process at `seconds`, so shutdown callbacks and automatic
+    saves on exit never run. A later play names it in `continues` and can load only what was written during play.
+    Take any required screenshots or rendered samples before the cutoff.
   - `first_on_start` (optional, with `continues`): `"first_on_start": true` plays the sessions this play continues on
     the start (the game as the task began), and the save state they leave (`Saved/SaveGames` and `Saved/Config`) is
     put in place of the side's own before this play launches, on every side: the game loads a save its older version
