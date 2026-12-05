@@ -1020,7 +1020,7 @@ def check_mobile(rep, repo, files):
 
 
 TASK_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{1,62}$')
-GRADER_KEYS = ('milestones', 'rubric')  # the grader's half of a task, with seed.reference
+GRADER_KEYS = ('milestones', 'rubric', 'progress_gate')  # the grader's half of a task, with seed.reference
 
 
 # A task play's command-line flags (docs/task-probes.md, section 1.1): never the checker's own.

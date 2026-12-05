@@ -8,6 +8,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 import task_rubric  # noqa: E402
+from helpers import checked, probe, record, task_with  # noqa: E402
+
+from task_check import verdict  # noqa: E402
 
 LEVELS = {"1": "All hold.", "0.75": "Three hold.", "0.5": "Two hold.", "0.25": "One holds.", "0": "None holds."}
 
@@ -28,6 +31,25 @@ def task(rubric):
 
 GOOD = [item(1, 10, ["a"]), item(2, 10, ["b"]), item(3, 7, ["c", "d", "e", "f"], "gradient"),
         item(4, 3, ["looks"], "gradient", "Subjective"), item(5, -7, ["no_manual"])]
+
+
+
+def test_opt_in_progress_gate_for_a_task_without_a_rubric():
+    task = task_with(milestones=[
+        {"name": "graded", "checks": [probe("fix")]},
+        {"name": "still_works", "checks": [probe("regression", weight=1)]},
+    ])
+    start = record({**checked("fix", "probe", False), "group": "graded"},
+                   {**checked("regression", "probe", True), "group": "still_works"})
+    reference = record({**start["checks"][0], "passed": True}, start["checks"][1])
+    assert verdict.noop_score(task, start)[0] == 0.5
+
+    gated = {**task, "progress_gate": True}
+    assert verdict.noop_score(gated, start)[0] == 0.0
+    assert verdict.verdict(gated, reference, start)[0]
+    start["checks"][0]["passed"] = True
+    assert any("progress gate" in reason for reason in verdict.verdict(gated, reference, start)[1])
+
 
 
 class Rubric(unittest.TestCase):
