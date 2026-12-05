@@ -14,7 +14,7 @@ import json, os, sys
 
 
 def split(task):
-    agent = {k: v for k, v in task.items() if k not in ('milestones', 'rubric')}
+    agent = {k: v for k, v in task.items() if k not in ('milestones', 'rubric', 'progress_gate')}
     grader = {'name': task.get('name')}
     seed = task.get('seed')
     if isinstance(seed, dict) and 'reference' in seed:
@@ -24,6 +24,8 @@ def split(task):
     grader['milestones'] = task.get('milestones', [])
     if task.get('rubric') is not None:  # the buyer's rubric names the checks: the grader's half
         grader['rubric'] = task['rubric']
+    if task.get('progress_gate') is not None:
+        grader['progress_gate'] = task['progress_gate']
     return agent, grader
 
 

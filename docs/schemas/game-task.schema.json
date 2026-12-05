@@ -9452,6 +9452,19 @@
       "default": null,
       "title": "Play Map"
     },
+    "progress_gate": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Require feature progress for a nonzero score, even without a rubric.",
+      "title": "Progress Gate"
+    },
     "rubric": {
       "anyOf": [
         {
