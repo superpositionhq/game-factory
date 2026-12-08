@@ -34,7 +34,7 @@ work it covers, whichever agent you are):
   from [docs/briefs/oneshot-game.md](docs/briefs/oneshot-game.md): one person directs one game from the empty project,
   and it ships with a single hard task, the game built in one run from a design document and reference pictures. In
   place of write-tasks for that game, never with it (what to keep while the game is built, the test interface, the
-  slice, the stages that are scored, the four builds that prove the grader, the rows the person answers to set pass
+  slice, the stages that are scored, the four builds that prove the grader, the one sitting in which the person sets pass
   marks, the score bar).
 
 **Only these skills (owner's rule, 2026-10-21).** Contractors and every agent session working for game-factory use the

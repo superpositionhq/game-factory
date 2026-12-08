@@ -73,8 +73,11 @@ Steps:
 4) Packaged Win64 Shipping build; I play a full round on it; screenshots as whole-game-task section 2 says.
 5) When I say the game is done: the whole-game task (whole-game-task sections 3 to 8): the inventory and the slice,
    the design document and pictures written back from the game, the staged grader, the four builds that prove it.
-   You will show me rows of pictures to set pass marks; I answer them. No model runs until the four builds come out
-   right and I say to run.
+   You ask me everything in one sitting, on one page (whole-game-task section 6): the core and the cut, the open
+   places in the document, how much each thing matters, how close a look must be to the pictures, the feel as you
+   took it from my rounds, and what may run overnight. After that you work through to a morning page without
+   waiting for me, writing down what you decided. No model runs until the four builds come out right and I have
+   said yes on that page.
 Report each milestone here with the commit sha, in two or three plain sentences.
 ```
 

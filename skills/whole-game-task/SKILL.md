@@ -141,8 +141,9 @@ All of these, or the task is not started:
    once more and fix what drifted.
 5. **Inventory.** List the game's systems, content and assets, and say for each whether it is hard (it only works
    when other parts work) or only volume. Choose from it what the task really tests (the core, section 1's
-   question) and where the slice is cut. Write this in `Notes/inventory.md` on the tasks branch and tell the person
-   the core and the cut in three plain sentences. They can change it; do not ask them to approve it.
+   question) and where the slice is cut. Write this in `Notes/inventory.md` on the tasks branch. The person hears
+   the core and the cut in three plain sentences at the sitting (section 6) and can change them there; do not ask
+   them to approve it, and do not stop for it before the sitting.
 
 ## 4. What the solver is given
 
@@ -177,7 +178,8 @@ and reach the solver as `Reference/<file>` beside the game.
 pictures and ask it to list everything a finished game must show and do, and everything it would have to guess.
 Three times (`Notes/readers.md`). A thing a check reads that no list names is a thing the solver could not have
 known: say it in the document, show it in a picture, or drop the check. Where the lists disagree about what the
-document means, that is a question to the person about their own words.
+document means, that is a question to the person about their own words: it goes on the sitting's page (section
+6) with every other question, never as a message of its own.
 
 ## 5. The grader: stages, each with its own points
 
@@ -217,6 +219,16 @@ Rules for every check:
   not a 0.
 - **Checks for the cheap ways out.** For each core requirement, name the shortcut (remove the obstacle, move the
   win line, write the state output without the game doing it) and make sure a check catches it.
+- **No check stops the grade.** A measure that meets something it did not expect in a solver's build (a thing made
+  another way, a match that ends early, a part that is missing) reads as not met, with the reason, and every other
+  check is still read. This is not the machine failing: the grade finished and the score stands.
+- **No size in real units unless the document gives it.** A mark read from a picture (how big, how far apart, how
+  close to its place) is a share of something in the solver's own build that the document names (the pitch's
+  length, the goal's width), or the document states the size. A build at another scale must not fail for scale.
+- **Each check can be read by itself.** Build the grader so that one check, or one stage, can be run on a build
+  without the rest. Trying a measure, reading a step of a row and testing a broken copy then cost one check's
+  time and not a whole grade. A whole grade is for the four builds, for the steps either side of a mark, and for a
+  delivery.
 
 The pack's own check kinds (docs/task-check.md, docs/task-probes.md) are used wherever they read what a stage needs;
 what they cannot read (a render of an asset from the reference cameras, bones read back) is measured by a script
@@ -233,38 +245,140 @@ Grade these four, built by the session, and fix the grader until all four come o
 | a naive build (the least a lazy solver would do: boxes for assets, the obvious systems, untuned) | under 0.6 | scaffolding and existence do not pay |
 | good art with a broken game (the reference's assets and scene, its rules disabled) | above 0 | a stage earns its points when a later one fails |
 
-Add a fifth where it is cheap: the reference rebuilt another fair way (ids kept, everything else renamed, the level
-laid out otherwise), which must pass.
+**A fifth, always: the reference built another way.** Copies of the reference that play and look the same and are
+built differently, each of which must score as the reference does, check by check: every class, Blueprint, widget,
+asset and actor renamed (the interface's ids kept); things the reference makes of several parts made of one, and of
+one made of several; the level moved and turned in the world; where the document gives no size, the whole game at
+half and at twice the size. Make them when the measures are written, not at the end: a check that answers
+differently on one of them depends on how the game was made, and is repaired before any mark is placed on it.
 
-## 6. Pass marks: the person sets them on rows, and the document then states them
+**One audit from outside, before the person is asked anything.** Give one fresh agent that may only read (the other
+agent than your own when the machine has it: another model reads differently) two folders: what the solver gets
+(the document, the pictures, the list of supplied art), and the grader (each check with its requirement, the marks,
+the measure code, what is left unscored). It reads the first blind and writes what it would build, what is unclear
+and what it expects to be scored. Then it reads the second and lists: checks a good game could fail; checks a wrong
+game could pass, with the cheapest build that would do it; **for every check that reads the state output, whether
+the state output could say it while the screen shows something else**; what it expected to be scored and is not;
+code that can stop with an error; points that look wrong for how hard or cheap the thing is. It runs nothing and
+takes minutes. Each line is a claim: test it on a build, write true or false in `Notes/audit.md`, repair the true
+ones, and list what is left as not scored with the reason. A mark the person placed is never loosened because the
+audit calls it tight.
 
-A game is full of things with an amount: how fast the ball slows, how hard a shot is to save, how dark the pitch
-is. The mark for each comes from the person, on a **row**, and is then written into the design document as an
-outcome with its tolerance (section 4, point 6):
+## 6. The person's part: one sitting, then the work runs without them
 
-- A row is one thing, shown as versions of the **finished game with only that thing changed**, in coarse steps from
-  a plainly wrong end to the game as it is, and past it when too much is also wrong (too little and too much are two
-  ends of one range, never two checks). Make the versions on scratch branches off the reference; never on main.
-- Each step is shown by what shows the thing: a frame from a fixed camera for a look, a few seconds of capture from
-  the same seed and the same inputs for a thing that moves. Show the thing, not the whole game.
+The person's time is the scarce thing, and a person who does not know they are being waited for blocks the task
+without knowing it. So everything the task needs from them is asked **in one sitting, on one page**, and from then
+to the morning page nothing waits for them.
+
+### Before the sitting (about an hour, nobody is asked anything)
+
+Inventory (section 3), the design document, the blind readers' lists, each check in words with its requirement
+(`Notes/checks.md`), the table of marks taken from the playtest rounds, and the rows below with their ordering
+test. No measure has to exist yet: a row is saved versions, and its mark is read from the steps either side of the
+answer once the measure is written. If the sitting cannot be ready within about an hour, run it with what is ready
+and say what is missing; do not keep the person waiting for a complete page.
+
+### Where each mark comes from
+
+In this order, and a thing is asked about only when the earlier ones gave nothing:
+
+1. **A fact has no mark.** The score goes up by one when the ball crosses the line; the ball goes back to the
+   centre. It is tested by a broken copy of the game that must fail it, and the person is not asked.
+2. **A look is marked against the pictures.** The pictures are the solver's input, so the target for anything a
+   picture shows is the picture, with some room. The person does not place a mark per asset: they say **once for
+   each kind** how close is close enough, on one row made from one or two things of that kind, and the answer is
+   used for every thing of the kind and stated in the document as its tolerance. The kinds, as far as the game has
+   them: the shape of a made asset against its pictures; where a thing stands and how big it is in the scene; a
+   colour or material against the picture; a readout or panel against its frame; the made rig's motion against
+   its stated poses (short clips, not stills).
+3. **A feel is marked from the playtest rounds.** Every verdict the person gave on a fix (better, same, worse) is a
+   value they turned down and a value they accepted for one thing. The mark goes between them. List these in
+   `Notes/marks.md`: the thing, their words, the two values, the mark. The sitting shows the list as "this is what
+   I took from your rounds" and they correct what is wrong; it is not asked for approval line by line.
+4. **A feel they never ruled on gets play, not pictures.** Two or three short captures of the same moment from the
+   same seed and inputs with one value changed, or the game started with that value so they can try it. A strip of
+   stills cannot show how hard a shot is to save. Where the game reads its tuned values from a data file at start,
+   a version needs no rebuild; where it does not, say so before the sitting and make the versions on scratch
+   branches off the reference, never on main.
+
+Too little and too much are two ends of one range, never two checks.
+
+### Rows
+
+- A row is one thing, shown as versions of the **finished game with only that thing changed**, from a plainly
+  wrong end to the game as it is, and past it when too much is also wrong. Show the thing, not the whole game: a
+  frame from a fixed camera, cropped to it, for a look; a few seconds of capture for a thing that moves.
+- **Steps get smaller toward the finished game.** The step beside the game is the smallest change viewers can
+  still order, and each step further out about doubles it. A row whose steps are all far from the game teaches
+  nothing: the person picks the game itself, and no mark can be placed.
 - **Before the person sees a row**, three fresh subagents are each shown pairs of neighbouring steps, unlabelled,
-  and asked which has more of the thing. Neighbours that cannot be told apart are too close: space the row wider.
+  and asked which has more of the thing. A pair they cannot order is too close; a step beside the game that all
+  three order without doubt is too far, and a smaller one goes between. A row that fails this twice is left off
+  the page and its thing is dealt with in the night's order below.
 - The question is one plain statement about the thing as it should be: "Which is the first one where the ball
-  slows down as it should?" Never "which looks like the original". The person answers with a step, "all of them" or
-  "none of them". "All of them" means the row did not go far enough: extend it toward the wrong end until a step
-  fails. An end of the row is never taken as the answer.
+  slows down as it should?" Never "which looks like the original". The person answers with a step, "all of them"
+  or "none of them". "All of them" means the row did not go far enough: extend it toward the wrong end until a
+  step fails. An end of the row is never taken as the answer.
 - The mark goes **midway between the last step they turned down and the first they accepted**, in the reading the
-  check uses, and the document states it as an outcome in play.
-- One page per part of the game, rows in the order a player meets them, so the person answers a part in one sitting.
+  check uses, and the document states it as an outcome in play. **Where the first step they accept is the game
+  itself**, no mark is set from that answer: the row goes on the morning page again with at least three finer
+  steps between the game and the step turned down. Until then the check uses a working mark midway between the two
+  and is listed as provisional.
 - Record each answer as a `user.direction` row with `"target": "mark"` and `params.mark`: `{"check": "<name>",
-  "steps": [...], "first_accepted": <n>, "why": "<their words>"}`. Never answer a row for the person, and never tell
-  them what a check or a subagent made of a step before or just after they answer.
+  "steps": [...], "first_accepted": <n>, "why": "<their words>"}`. Never answer a row for the person, and never
+  tell them what a check or a subagent made of a step before or just after they answer.
 
-No row for a fact with no amount (the score goes up by one when the ball crosses the line): it is tested by a
-broken copy that must fail it.
+### The sitting: one page, in this order
 
-**How much each thing matters** is asked once, in words (a deal-breaker, important, nice to have), never as points;
-the session turns the answers into the stage points.
+1. **The core and the cut**, in three plain sentences. They change it or leave it.
+2. **The open places in the document**: where the blind readers disagreed about what the person's words mean.
+   Their words back to them, one question each.
+3. **How much each thing matters**, in words (a deal-breaker, important, nice to have), never as points. The
+   session turns the answers into the stage points.
+4. **The looks**: one row for each kind (point 2 above).
+5. **The feel**: the list from their rounds to correct, then the few things they never ruled on.
+6. **What may happen overnight.** Three plain questions: may the cheap model runs start when the grader is proved
+   (yes or no, and up to what cost); may the costly ones follow if the cheap ones land inside the bands; is there
+   an hour by which the machine must be free. Without a yes, no model run starts.
+7. **How doubts are settled while they are away**, as statements they can change: where the pictures and the words
+   disagree, the pictures decide a look and the words decide what happens in play; a check that cannot be made to
+   read rightly after two tries is left out and listed as not scored; a thing no picture and no sentence gives
+   the solver is not scored.
+8. "Is there anything else in these that you would change?"
+
+The first line of the message that hands over the page is **"Waiting on you:"** with where the page is and how many
+questions it has. Everything that does not read the answers goes on while the page is open (measures, the other
+builds, the audit).
+
+### After the sitting: nothing waits for the person
+
+- **Decide and go on.** When something comes up that would have been a question, take the choice the statements
+  of point 7 give, or failing that the one that keeps the task fair (leave a check out and list it, rather than
+  guess a mark), and write it in `Notes/morning.md`: what came up, what was done, what the other choice was, and
+  what redoing it would cost. Do not stop for it.
+- **What does stop the work:** spending on a model run nobody said yes to, anything that cannot be undone, and the
+  machine itself failing. Nothing else.
+- **A turn ends only for one of two reasons:** a page is open for the person, or a job is running that will report
+  back. Never end a turn on a list of next steps with nothing running: do the first of them. When nothing is
+  needed from the person the first line says **"Nothing is needed from you"** and what is running.
+- **Two tries, then leave it.** A measure that cannot be made to sort a good build from a broken one in two tries,
+  or a fault that cannot be built into a copy of the game, goes in the list of what is not scored, with the reason.
+- **The machine is the limit.** Engine runs go one after another: more at once does not finish sooner. Read one
+  check at a time (section 5) wherever a whole grade is not needed. Run the long things (the four builds, the
+  copies built another way, a model run) when no page is open, and never leave the machine idle while one of
+  them is owed.
+
+The night's order: the measures, each tried on the reference and on a broken copy as it is written; the copies
+built another way; the audit from outside and its claims; the marks read from the rows' steps; the four builds
+until all four come out right; every saved build graded again after the last change; then the model runs that
+were allowed (section 7) and a first reading of them.
+
+### The morning page: one page
+
+Its first line says whether anything is waiting. Then, in this order: the four builds' scores; what was decided
+without them (`Notes/morning.md`), each with what redoing it would cost; any row to answer again with its finer
+steps; the model results if runs were allowed, with one delivery to look at; what is not scored and why. A second
+page of rows after this one means the steps were too coarse: write it down in `Notes/versions.md`.
 
 ## 7. Model runs, and what may change afterwards
 
@@ -286,10 +400,11 @@ the session turns the answers into the stage points.
 
 ## 8. Hand-over
 
-- `tools/validate-game.py <game>` VALID; the four builds score as section 5 says; every amount has the person's
-  answered row and its outcome is stated in the document; every fact check has failed on a broken copy.
+- `tools/validate-game.py <game>` VALID; the four builds score as section 5 says; every amount has a mark
+  from the person (a playtest verdict or an answered row; none still provisional) and its outcome is stated in the
+  document; the copies built another way score as the reference; every claim of the audit is answered; every fact check has failed on a broken copy.
 - `Notes/` on the tasks branch: `inventory.md`, `readers.md`, `checks.md` (each check, its requirement, its second
-  build), the rows and answers, the four builds' scores, `versions.md`.
+  build), `marks.md`, `audit.md`, `morning.md`, the rows and answers, the four builds' scores, `versions.md`.
 - What the buyer's package needs, gathered in `Tasks/package/<task name>/`: the instruction, the task's type (T2),
   form and the person's real time on the game in minutes; the inputs (pictures, supplied art); the grader and the
   rubric as scored; the working project with its real run records; the model results and the video.
@@ -305,6 +420,8 @@ Say these to the person at hand-over rather than working round them silently:
   capture and test interface at 1200 by 675 regardless.
 - The delivered package has to run end to end with the buyer's runner, with no path from the author's machine and
   no undeclared plugin. This pack does not make that package; `Tasks/package/` is its parts, for the owner to pack.
+- Nothing in this pack makes the copies built another way, prepares the audit's two folders, or reads one check
+  by itself: the grader's scripts under `Tasks/measures/` are written so that they can, per game.
 - The asset and rig stages are checked outside the engine (renders and bones read back in Blender). This pack has
   no measure for them; the scripts under `Tasks/measures/` are written per game.
 - The model runs on the buyer's model and the screening model are made by the owner on their own runner.
