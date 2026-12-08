@@ -1,8 +1,8 @@
 # One-shot game brief (one person, one game, one whole-game task)
 
 For one person directing one game from an empty project with one coding-agent session, where the game ships with a
-**single task**: build the whole game from the empty project, given a written spec and screenshots of the finished
-game. The game is made as in [solo-game.md](solo-game.md) (same skills, same recording, the person takes the
+**single task**: build the game in one run, given a design document and reference pictures written back from the
+finished game. The game is made as in [solo-game.md](solo-game.md) (same skills, same recording, the person takes the
 coordinator's decisions); what differs is in the **whole-game-task** skill, which replaces write-tasks for this game.
 
 Start as solo-game.md says (`cd <root>`, then `claude`, `codex -s danger-full-access` or `agy`), then paste the `text`
@@ -25,25 +25,33 @@ Read first: {{GF_ROOT}}\game-factory\AGENTS.md, docs/autoplay-contract.md, docs/
 full ({{GF_ROOT}}\game-factory\skills\<name>\SKILL.md): whole-game-task, game-session, desktop-game, commit-always,
 sound. This is a ONE-SHOT game: it follows whole-game-task in place of write-tasks. That means:
 - no task threads (never ask "track it as a task?", no task.open rows), no regression suite, no 5 to 10 tasks;
-- from your first commit keep Docs/spec.md (everything a finished game must show, in a player's words, grown from
-  my directions), Docs/names.md (the short list of names the checks will find things by) and the screenshots, as
-  section 2 of whole-game-task says;
+- from your first commit keep Docs/spec.md (everything a finished game must show and do, in a player's words, as
+  outcomes in play, grown from my directions), Docs/interface.md (the test interface: start options with a seed, the
+  state output, stable ids, keys, screen regions, scripted players), Docs/assets.md (where every asset came from) and
+  the reference pictures, as section 2 of whole-game-task says. The test interface is built into the game from the
+  first playable round, and the game plays windowed at 1200 by 675;
 - everything else in game-session holds: use only the game-factory skills; every editor, build, cook or GPU job
   through {{GF_ROOT}}\tools\ue-heavy.ps1; one workflow.jsonl row per operation; commit after every meaningful step;
   my messages that change the game are directions, recorded as user.direction rows before you act; push only when I
   say.
 
+What the game has to be (whole-game-task section 1): a real game with a full loop (enter play, act, rules change the
+state, win or lose, retry), with a threat, time pressure or a scarce resource, where standing still does not win; good
+to look at, with real 3D models, materials, lighting and effects, never left as grey boxes; and with a core that only
+the running game can show, not something a script outside the game could work out.
+
 How we work. I push the game to be good; you do not decide it is good.
 - Start small and playable: get one round playing end to end with placeholder art before anything is polished, and
-  tell me when I can play it.
+  tell me when I can play it. Then the looks come up to the bar through our rounds.
 - Each time there is something to play, ask me to play it and tell you what is wrong. Take each issue as one
   direction, fix it in its own commit, then ask me: better, same or worse? Same or worse is another round.
 - When a look or feel has more than one good answer, build both and show me the same moment in each.
 - After each round show me the lines of Docs/spec.md that changed. If I change one, that is a direction.
 - Ask me short, plain questions, one at a time. Never ask me to approve a plan or a document.
 
-The game only uses what a solver of its task could also have: the empty project, the engine's own content, and what
-you make in the project. Ask me before using any store pack; if we use one it goes in the task's asset_packs.
+Art. The solver of the task will be given most of the game's art and will have to make a handful of assets and one
+rig with its animation itself. So any licensed art we can pass on is welcome: ask me before using a store pack, and
+record where every asset came from in Docs/assets.md as you add it.
 
 Game: {{GAME_TITLE}} ({{SLUG}} -> {{GF_ROOT}}\games\{{SLUG}}, project {{PROJECT}}, private GitHub repo
 {{ORG}}/game-{{SLUG}}). Design doc and status: Docs/design.md in the game repo (create it).
@@ -57,23 +65,27 @@ Pitch:
 
 Steps:
 1) Ask me up to five short questions about the pitch (what a round is, the camera, the controls, how it is won and
-   lost, what must feel good), then write the design doc, Docs/spec.md and Docs/names.md from my answers.
+   lost, what must feel good), then write the design doc, Docs/spec.md and Docs/interface.md from my answers.
 2) Create the project; core loop first with placeholder shapes, compiling and testing through ue-heavy.ps1,
    committing each working step. Tell me the moment a round can be played.
 3) Rounds with me: I play, I say what is wrong, you fix, I give a verdict. Art, UI, sound and menus come in through
    these rounds, to the desktop-game quality bar.
 4) Packaged Win64 Shipping build; I play a full round on it; screenshots as whole-game-task section 2 says.
-5) When I say the game is done: the whole-game task (whole-game-task sections 3 to 8). You will show me rows of
-   pictures to set pass marks; I answer them. Then, when I say so, a try with the pictures and a try without.
+5) When I say the game is done: the whole-game task (whole-game-task sections 3 to 8): the inventory and the slice,
+   the design document and pictures written back from the game, the staged grader, the four builds that prove it.
+   You will show me rows of pictures to set pass marks; I answer them. No model runs until the four builds come out
+   right and I say to run.
 Report each milestone here with the commit sha, in two or three plain sentences.
 ```
 
 ## Choosing a game that makes a good whole-game task
 
-- **Small and complete beats large and thin.** One level, one kind of round, a clear win and loss. The solver has to
-  build all of it in one go, and the person has to push all of it to good.
-- **Led by something that only shows when the game runs**: a ball, cargo, a vehicle, a rope, anything with its own
-  physical behaviour, and rules that change a score or a timer. Those are what a build gets wrong while looking
-  right, and what the grader reads best.
-- **Nothing that needs art the solver cannot make.** Character animation beyond what the engine ships with, voice
-  acting and hand-made models are either left out or come from a pack the task lists.
+- **Small and complete beats large and thin.** One map, one kind of round, a clear win and loss. A solver has to
+  build it in one run, and the person has to push all of it to good.
+- **A core that only the running game can show**: a ball, cargo, a vehicle, crowds of units, anything with its own
+  physical or simulated behaviour, with rules that change a score, a timer or a resource. If a script outside the
+  game could work the core out, a strong model will do that and the task is not hard.
+- **It has to look good.** Real models, materials, lighting and effects. Plan where the art comes from on the first
+  day: packs that can be passed on to the solver, and a handful of assets simple enough to be rebuilt from pictures.
+- **Character animation is the expensive part.** Use the engine's own mannequin and its motion where a character is
+  needed, and keep the one rig the solver must make to something simple (a keeper's dive, a gate, a crane arm).

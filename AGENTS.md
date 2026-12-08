@@ -32,9 +32,10 @@ work it covers, whichever agent you are):
   deterministic probe checks).
 - **whole-game-task** ([skills/whole-game-task/SKILL.md](skills/whole-game-task/SKILL.md)): a one-shot game, started
   from [docs/briefs/oneshot-game.md](docs/briefs/oneshot-game.md): one person directs one game from the empty project,
-  and it ships with a single hard task, the whole game from the empty project, given a spec and screenshots. In place
-  of write-tasks for that game, never with it (what to keep while the game is built, the names list, the verifier made
-  for the whole game, the rows the person answers to set pass marks, the tries with and without pictures).
+  and it ships with a single hard task, the game built in one run from a design document and reference pictures. In
+  place of write-tasks for that game, never with it (what to keep while the game is built, the test interface, the
+  slice, the stages that are scored, the four builds that prove the grader, the rows the person answers to set pass
+  marks, the score bar).
 
 **Only these skills (owner's rule, 2026-10-21).** Contractors and every agent session working for game-factory use the
 skills above (of desktop-game and mobile-game, the one of the game's platform, never both) and no others. Never install, enable or invoke any other skill: not the person's own personal or
