@@ -8,6 +8,7 @@ terminal with any of the agents.
 | File | For |
 |---|---|
 | [game-session.md](game-session.md) | template for a game-building session (placeholders) |
+| [oneshot-game.md](oneshot-game.md) | one game directed by one person from an empty project, shipping with a single whole-game task (the whole-game-task skill, in place of write-tasks): paste and fill |
 | [solo-game.md](solo-game.md) | one game with one plain `claude`, `codex` or `agy` session (terminal, no desktop app, no coordinator): paste and fill |
 
 ## Spawning a game session

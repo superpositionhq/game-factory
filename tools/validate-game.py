@@ -1937,13 +1937,39 @@ def outcome_probes(t):
             and c.get('required', True) and c.get('weight', 1) > 0 and not is_seen(c)]
 
 
+WHOLE_TAG = 'whole-game'   # the one task of a one-shot game: the whole game from the empty project to the finished
+                           # game (whole-game-task skill). It is not a thread cut from the history, so the thread,
+                           # regression and task-count rules below do not apply to it; its own rules are whole_errors.
+
+
+def is_whole(t):
+    return WHOLE_TAG in (t.get('tags') or [])
+
+
+def whole_errors(t):
+    """Why a whole-game task `t` is not one, from the task alone."""
+    errs = []
+    if t.get('difficulty') != 'hard':
+        errs.append(f"difficulty {t.get('difficulty')!r}: a whole-game task is \"hard\"")
+    seed = t.get('seed') if isinstance(t.get('seed'), dict) else {}
+    if seed.get('kind') != 'feature':
+        errs.append(f"seed.kind {seed.get('kind')!r}: a whole-game task is a \"feature\"")
+    if any(isinstance(m, dict) and m.get('name') == 'still_works' and m.get('checks') for m in t.get('milestones') or []):
+        errs.append('a still_works milestone with checks: the empty project has nothing to keep working')
+    if 'long-thread' in (t.get('tags') or []) or LARGE_TAG in (t.get('tags') or []):
+        errs.append(f'tagged {WHOLE_TAG} and long-thread or {LARGE_TAG}: a whole-game task is neither')
+    return errs
+
+
 def thread_errors(t, outcomes):
     """Why task `t` (with `outcomes` weighted required probes outside still_works) is not a long thread, from the task
     alone."""
     errs = []
     if t.get('difficulty') == 'easy':
         errs.append('difficulty \'easy\': a task is "hard" or "medium" (a game needs at least 4 "hard")')
-    if 'long-thread' not in (t.get('tags') or []):
+    if is_whole(t):
+        errs += whole_errors(t)
+    elif 'long-thread' not in (t.get('tags') or []):
         errs.append('no long-thread tag')
     if not (isinstance(t.get('seed'), dict) and t['seed'].get('reference')):
         errs.append("no seed.reference: every task ends at the game's own accepted fix of the thread")
@@ -2016,11 +2042,14 @@ MIN_HARD_TASKS = 4     # at least this many are hard; the others may be medium, 
                        # replacing the 2026-11-10 "max 1 medium")
 
 
-def task_bar_errors(levels):
+def task_bar_errors(levels, whole=False):
     """Why a game's tasks ({name: its difficulty or None}) miss the bar a game is accepted at: at least MIN_TASKS tasks,
     at least MIN_HARD_TASKS of them hard; the others may be medium. A task that names no difficulty is medium, the
     format's default."""
     errs = []
+    if whole:                                   # a one-shot game ships its whole-game task and nothing else
+        return [] if len(levels) == 1 else [f'{len(levels)} tasks beside a {WHOLE_TAG} task: a one-shot game ships '
+                                            'that one task']
     if len(levels) < MIN_TASKS:
         errs.append(f'{len(levels)} task(s): a game ships at least {MIN_TASKS}')
     level = {n: d or 'medium' for n, d in levels.items()}
@@ -2063,7 +2092,7 @@ def task_size_errors(t):
     if n < MIN_TASK_CHECKS:
         errs.append(f'{n} check(s), fewer than {MIN_TASK_CHECKS}: every check counts (build, boot, probes, judges)')
     r = len(regression_checks(t))
-    if r < MIN_REGRESSION_CHECKS:
+    if r < MIN_REGRESSION_CHECKS and not is_whole(t):
         errs.append(f'{r} regression check(s) (required probes in still_works), fewer than {MIN_REGRESSION_CHECKS}: '
                     "attach the game's shared regression suite, minus what this task changes")
     seed = t.get('seed') if isinstance(t.get('seed'), dict) else {}
@@ -2075,7 +2104,7 @@ def task_size_errors(t):
 def large_task_errors(tags):
     """Why a game's tasks ({name: its tags}) carry too few large features."""
     large = sum(LARGE_TAG in (v or []) for v in tags.values())
-    if tags and large < MIN_LARGE_TASKS:
+    if tags and large < MIN_LARGE_TASKS and not any(WHOLE_TAG in (v or []) for v in tags.values()):
         return [f'{large} task(s) tagged {LARGE_TAG}: a game carries at least {MIN_LARGE_TASKS} large feature task '
                 '(a new play mode, map or level, or system)']
     return []
@@ -2306,7 +2335,7 @@ def check_repo_tasks(rep, repo, files=None):
                 rep.error(a, f'{label}: {where} names {name}, which only the reference has: another fair build '
                              'names it otherwise; select by what it does or where it is, press a control by the words '
                              'it shows, start from options the start has (write-tasks sections 4 and 5)')
-    for e in task_bar_errors(levels):
+    for e in task_bar_errors(levels, any(WHOLE_TAG in v for v in tags.values())):
         rep.error(a, f'{ref}: {e} (write-tasks section 1)')
     report_task_bar(rep, a, ref, large_task_errors(tags))
     leads = {n: task_strength.lead({'tags': v}) for n, v in tags.items()}
@@ -2455,8 +2484,11 @@ def reference_only_names(repo, t):
 
     def judge(where, names, paths, flags=(), said=()):
         found.extend((where, p) for p in sorted(paths) if path_only_ref(p) and not stated(text, p))
-        found.extend((where, n) for n in sorted(names) if only_ref(n))
-        found.extend((where, n) for n in sorted(flags) if only_ref(n))
+        # a whole-game task's instruction ends with the names its checks find things by (whole-game-task skill): a
+        # name it states is fair there, since every build is told to use it
+        told = (lambda n: stated(text, n)) if is_whole(t) else (lambda n: False)
+        found.extend((where, n) for n in sorted(names) if only_ref(n) and not told(n))
+        found.extend((where, n) for n in sorted(flags) if only_ref(n) and not told(n))
         found.extend((where, n) for n in sorted(said) if only_ref(n) and not stated(text, n))
 
     pm = t.get('play_map')
@@ -2550,7 +2582,7 @@ def check_tasks(rep, area, v, m):
         whole_tasks[name] = whole
         levels[name] = whole.get('difficulty') if isinstance(whole.get('difficulty'), str) else None
         tags[name] = whole.get('tags') if isinstance(whole.get('tags'), list) else []
-    for e in task_bar_errors(levels):
+    for e in task_bar_errors(levels, any(WHOLE_TAG in v for v in tags.values())):
         rep.error(a, f'Tasks/: {e}')
     report_task_bar(rep, a, 'Tasks/', large_task_errors(tags))
     report_strength(rep, a, 'Tasks/', task_strength.mix_errors({n: task_strength.lead({'tags': v})

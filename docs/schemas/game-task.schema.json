@@ -9504,6 +9504,15 @@
       "minLength": 1,
       "title": "Title",
       "type": "string"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(jpg|jpeg|png)$"
+      },
+      "maxItems": 24,
+      "description": "A whole-game task only (tag whole-game): pictures of the finished game the solver is given beside the instruction, file names under Tasks/inputs/<task name>/ on the tasks branch. They reach the solver as Reference/<file name> in its folder. A run made without them (task-try.py --without-pictures) gives the instruction alone."
     }
   },
   "required": [

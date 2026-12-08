@@ -1104,5 +1104,36 @@ class NoToolCalls(unittest.TestCase):
             self.assertEqual(self.errors_of(said, called, more), [], (said, called, more))
 
 
+class WholeGameTask(unittest.TestCase):
+    """The one task of a one-shot game (tag whole-game): not a thread, no regression suite, alone on its branch."""
+
+    def task(self, **over):
+        probe = lambda n: {'kind': 'probe', 'name': n, 'weight': 1, 'measure': {'pawn': 'speed'}, 'play': 'drive'}
+        t = {'name': 'g-feature-whole-game', 'difficulty': 'hard', 'tags': ['whole-game'],
+             'seed': {'game': 'g', 'commit': 'a' * 40, 'reference': 'b' * 40, 'kind': 'feature'},
+             'milestones': [{'name': 'builds', 'checks': [{'kind': 'build', 'name': 'b', 'weight': 0}]},
+                            {'name': 'done', 'checks': [probe(f'p{i}') for i in range(30)]}]}
+        t.update(over)
+        return t
+
+    def test_is_not_a_thread_and_has_no_regression_suite(self):
+        t = self.task()
+        self.assertEqual(vg.thread_errors(t, len(vg.outcome_probes(t))), [])
+        self.assertEqual(vg.task_size_errors(t), [])
+
+    def test_its_own_rules(self):
+        self.assertTrue(any('"hard"' in e for e in vg.whole_errors(self.task(difficulty='medium'))))
+        t = self.task()
+        t['milestones'].append({'name': 'still_works', 'checks': [{'kind': 'probe', 'name': 'k', 'weight': 0}]})
+        self.assertTrue(any('nothing to keep' in e for e in vg.whole_errors(t)))
+        self.assertTrue(vg.whole_errors(self.task(tags=['whole-game', 'long-thread'])))
+
+    def test_ships_alone(self):
+        self.assertEqual(vg.task_bar_errors({'w': 'hard'}, whole=True), [])
+        self.assertTrue(vg.task_bar_errors({'w': 'hard', 't': 'hard'}, whole=True))
+        self.assertEqual(vg.large_task_errors({'w': ['whole-game']}), [])
+        self.assertTrue(vg.task_bar_errors({'w': 'hard'}))   # without the tag, the usual bar
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -11,7 +11,7 @@ dataset. Your brief (from `docs/briefs/game-session.md`, or `docs/briefs/solo-ga
 apply to every game. `%GF_ROOT%` = the machine root (`machine/README.md`); the coordinator is the session that
 started you. Use the **commit-always** skill for every commit and the **sound** skill for every sound.
 
-**Only the game-factory skills (owner's rule).** Use commit-always, game-session, sound, write-tasks and your game's platform skill (desktop-game or mobile-game) and no other skill:
+**Only the game-factory skills (owner's rule).** Use commit-always, game-session, sound, write-tasks (whole-game-task in its place for a one-shot game, started from docs/briefs/oneshot-game.md) and your game's platform skill (desktop-game or mobile-game) and no other skill:
 never install, enable or invoke a personal, project, plugin, marketplace or agent built-in skill, even when the agent
 offers one (AGENTS.md, "Only these skills"). Do what they don't cover by hand under these rules, or ask.
 

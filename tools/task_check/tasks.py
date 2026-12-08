@@ -64,6 +64,26 @@ def tasks_ref(repo):
     return next((r for r in REFS if git(repo, "rev-parse", "--verify", "-q", r + "^{commit}").returncode == 0), None)
 
 
+WHOLE_TAG = "whole-game"  # the one task of a one-shot game: the whole game from the empty project (whole-game-task skill)
+
+
+def is_whole(task):
+    return WHOLE_TAG in (task.get("tags") or [])
+
+
+def pictures(repo, task):
+    """[(file name, bytes)] of a whole-game task's pictures: Tasks/inputs/<task name>/<file> on the tasks branch, as
+    its "inputs" lists them. Raises LookupError naming the first one that is not there."""
+    ref = tasks_ref(repo)
+    out = []
+    for name in task.get("inputs") or []:
+        shown = git(repo, "show", f"{ref}:Tasks/inputs/{task.get('name')}/{name}") if ref else None
+        if shown is None or shown.returncode != 0:
+            raise LookupError(f"Tasks/inputs/{task.get('name')}/{name} is not on {ref or 'a tasks branch'}")
+        out.append((name, shown.stdout))
+    return out
+
+
 def read_tasks(repo):
     """(ref, {name: (task dict or None, raw bytes, why unreadable or None)}) of every Tasks/<name>.json on the tasks
     branch."""

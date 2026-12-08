@@ -30,6 +30,11 @@ work it covers, whichever agent you are):
   game's tasks (the orphan `tasks` branch, never on main; at least 5 and up to about 10 per game, at least 4 of them hard (the others may be medium, none easier), every one a long thread of multiple
   edits from the real history, never a single fix; seed and reference commits, observation-only briefs, milestones with
   deterministic probe checks).
+- **whole-game-task** ([skills/whole-game-task/SKILL.md](skills/whole-game-task/SKILL.md)): a one-shot game, started
+  from [docs/briefs/oneshot-game.md](docs/briefs/oneshot-game.md): one person directs one game from the empty project,
+  and it ships with a single hard task, the whole game from the empty project, given a spec and screenshots. In place
+  of write-tasks for that game, never with it (what to keep while the game is built, the names list, the verifier made
+  for the whole game, the rows the person answers to set pass marks, the tries with and without pictures).
 
 **Only these skills (owner's rule, 2026-10-21).** Contractors and every agent session working for game-factory use the
 skills above (of desktop-game and mobile-game, the one of the game's platform, never both) and no others. Never install, enable or invoke any other skill: not the person's own personal or

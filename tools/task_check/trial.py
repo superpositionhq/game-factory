@@ -34,12 +34,18 @@ BUILT = ("Binaries", "Intermediate")  # build outputs removed before a run is gr
 NO_RECORDING = "GF_NO_RECORDING"  # machine/hooks/record-action.ps1 records nothing when it is set
 
 
-def brief(task, engine):
+PICTURES = "Reference"  # the folder a whole-game task's pictures are put in, in the agent's workspace
+
+
+def brief(task, engine, pictures=()):
     """The prompt: the task's instruction, where QA plays (as the cloud harness says it), and where Unreal is, since a
     local harness has no build or play tools of ours."""
     text = task["instruction"].rstrip()
     if task.get("play_map"):
         text += f"\n\nQA plays the game from `{task['play_map']}` (a map and its options)."
+    if pictures:
+        text += (f"\n\nPictures of the finished game are in the folder `{PICTURES}` of the current folder: "
+                 + ", ".join(pictures) + ". They are for you to look at; the game must not use them.")
     text += (f"\n\nThe game is the Unreal Engine 5.7 project in the current folder. Unreal Engine 5.7 is installed at "
              f"`{engine}`. Build, run and test it yourself; leave your work in this folder.")
     return text
@@ -255,7 +261,8 @@ def side(name, folder, task, direct, timeout, build_timeout, evidence, log):
 
 
 def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, extra=(), keep=False, direct=False,
-             timeout=1800, build_timeout=3600, places=(), log=print, clock=time.time, judge_shots=True):
+             timeout=1800, build_timeout=3600, places=(), log=print, clock=time.time, judge_shots=True,
+             with_pictures=True):
     """Try one task `runs` times with `agent`; its result (written to <out_dir>/<name>.json, each run's transcript and
     plays under <out_dir>/<name>/). `judge_shots`: each `judge` check's screenshots of the agent's game saved under
     <out_dir>/<name>/run<N>/judge-shots/ for a person to answer (the run's number never waits on them)."""
@@ -297,7 +304,9 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
         if not reference.built():
             return finish("ERROR", [f"the reference doesn't build: {reference.why_unbuilt()} (run task-check.py first)"])
         thresholds = {}
-        prompt = brief(task, machine.engine)
+        given = tasks.pictures(repo, task) if with_pictures else []
+        result["pictures"] = len(given)
+        prompt = brief(task, machine.engine, [n for n, _ in given])
         (evidence / "brief.md").write_text(prompt, encoding="utf-8")
         limits = limits_of(task)
         for i in range(1, runs + 1):
@@ -305,6 +314,12 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
             folder = scratch / label / seed["game"]
             log(f"  {label}: preparing the workspace {folder}")
             workspace(repo, shas["commit"], folder)
+            if given:  # beside the game, out of its history: looked at, never built in
+                (folder / PICTURES).mkdir(exist_ok=True)
+                for file_name, data in given:
+                    (folder / PICTURES / file_name).write_bytes(data)
+                with (folder / ".git" / "info" / "exclude").open("a", encoding="utf-8", newline="\n") as exclude:
+                    exclude.write(f"/{PICTURES}/\n")
             transcript = evidence / label / "transcript.jsonl"
             transcript.parent.mkdir(parents=True, exist_ok=True)
             settings = evidence / "claude-settings.json"
@@ -326,7 +341,7 @@ def try_task(repo, task, raw, scratch, out_dir, agent, exe, runs=1, model=None, 
                 log(f"  {label}: stopped {len(left)} process(es) the agent left running")
             log(f"  {label}: {agent} stopped after {ran['seconds'] / 60:.0f} min"
                 + (" (timed out)" if ran["timed_out"] else f" (exit {ran['exit_code']})"))
-            for d in BUILT:
+            for d in BUILT + (PICTURES,):  # the pictures go before grading: a game that reads them does not run
                 seeds.remove(folder / d)
             try:
                 tried, _ = side(label, folder, task, direct, timeout, build_timeout, evidence, log)
@@ -417,6 +432,8 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=1800,
                         help="seconds the editor pass may run (a play gets its own seconds and 600 s, as in the cloud)")
     parser.add_argument("--build-timeout", type=int, default=3600, help="seconds a build may run")
+    parser.add_argument("--without-pictures", action="store_true",
+                        help="a whole-game task: give the agent the instruction alone, not the task's pictures")
     parser.add_argument("--no-judge-shots", dest="judge_shots", action="store_false",
                         help="don't play judge checks' plays or save their screenshots (by default each judge check's "
                              "screenshots of the agent's game are saved under <task>/run<N>/judge-shots/ to be looked "
@@ -476,7 +493,7 @@ def main(argv=None):
             result = try_task(repo, task, raw, scratch_root / tag, out, args.agent, exe, runs=args.runs,
                               model=args.model, extra=args.agent_arg, keep=args.keep, direct=args.direct,
                               timeout=args.timeout, build_timeout=args.build_timeout, places=places, log=log,
-                              judge_shots=args.judge_shots)
+                              judge_shots=args.judge_shots, with_pictures=not args.without_pictures)
             if args.keep:
                 log(f"  kept the workspaces and built copies in {scratch_root / tag}")
         results.append(result)
