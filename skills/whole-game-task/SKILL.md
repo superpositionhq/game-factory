@@ -164,7 +164,29 @@ All of these, or the task is not started:
 7. the limits of the run.
 
 A person could build the slice from these inputs alone, and nothing that is graded is hidden. The document never
-has how to build anything, nor the checks' workings, weights or points.
+has how to build anything, and never a check's points or the total: those are in `tests/rubric.json` only.
+
+**The document is delivered as `instruction.md`, in the form of the team's proved one-shot packages** (section 8
+names where to read one). Write it in that form from the start, not as a conversion at the end:
+
+- A title, then three or four lines: that requirement numbers are stable; that everything marked **[exact]** is
+  the contract the game is played and checked through, and everything under "Yours to decide" is open; where the
+  project is to be made (`C:/workspace/exports/project/`) and where the inputs are (`C:/workspace/inputs/`: the
+  supplied art under `assets/` with its list `ASSETS.md`, the pictures under `Reference/`).
+- Numbered sections: what to build; the player contract [exact] (screens and flow, controls, the words on
+  screen); the rules, part by part, **each requirement a table row with a stable id** (a letter for its part and a
+  number: G1, D2, P3); look, sound and finish; what the solver must make, with its pictures; the test interface.
+- **"QA conditions [exact]"**, its rows numbered Q1, Q2 and on: the exact command the game is started with (engine
+  version, 1200 by 675, fixed step); how input is given and how the screen is read; how each kind of thing is
+  found (the ids and tags of the interface); the units and axes; **the margin allowed on every amount** (one
+  general margin, and each requirement that has its own says so); what counts as a crash.
+- **"How it is checked"**: in plain words, stage by stage, every kind of check the grader makes and on what plays,
+  the share a judge model decides and what it is shown, and what costs points. **Everything the rubric scores is
+  said here or in a numbered requirement, with its tolerance.** A reader of `instruction.md` alone could list what
+  is checked; they could not list the points.
+- "Delivery" (the project at `C:/workspace/exports/project/UEGame.uproject`, module `UEGame`, what must be in it,
+  that it opens and builds on the stated engine version, and a `NOTES.md` beside it saying how to start each
+  scenario and what was not finished); "Yours to decide"; "Not wanted"; the limits of the run.
 
 **Supplied art and made art.** The solver cannot buy or download art, so the start carries everything the game uses
 **except a handful of assets and one rig with its animation**, which the solver makes itself (in Blender, by script,
@@ -172,7 +194,8 @@ then brought into the project). Choose as "made" the ones whose shape and motion
 can check. The supplied art goes in the start (or the task's `asset_packs`), and the document says where it is.
 
 **The pictures** are listed in the task's `inputs`, committed on the tasks branch under `Tasks/inputs/<task name>/`,
-and reach the solver as `Reference/<file>` beside the game.
+and reach the solver as `Reference/<file>` beside the game in a run on this PC, and under
+`C:/workspace/inputs/Reference/` in the package (section 8).
 
 **The blind reader's list.** Before any check is written, give a fresh subagent only the design document and the
 pictures and ask it to list everything a finished game must show and do, and everything it would have to guess.
@@ -201,8 +224,8 @@ disagreeing with the world; a control that the document lists not working.
 
 Rules for every check:
 
-- **It traces to one stated requirement** (the sentence of the document or the picture, recorded with the check in
-  `Notes/checks.md`). No check without one, no extra threshold, nothing counted twice. The rubric that is delivered
+- **It traces to one stated requirement** (the requirement's id in the document, or the picture, recorded with
+  the check in `Notes/checks.md`, in the columns of the trace table of section 8). No check without one, no extra threshold, nothing counted twice. The rubric that is delivered
   says exactly what is scored.
 - **Fidelity, not existence.** A grey box of the right size earns little. Static scaffolding (files in the right
   places, a level that loads, a HUD that draws) must not add up to a high score.
@@ -405,11 +428,70 @@ page of rows after this one means the steps were too coarse: write it down in `N
   document; the copies built another way score as the reference; every claim of the audit is answered; every fact check has failed on a broken copy.
 - `Notes/` on the tasks branch: `inventory.md`, `readers.md`, `checks.md` (each check, its requirement, its second
   build), `marks.md`, `audit.md`, `morning.md`, the rows and answers, the four builds' scores, `versions.md`.
-- What the buyer's package needs, gathered in `Tasks/package/<task name>/`: the instruction, the task's type (T2),
-  form and the person's real time on the game in minutes; the inputs (pictures, supplied art); the grader and the
-  rubric as scored; the working project with its real run records; the model results and the video.
+- **The package, in exactly the layout of the team's proved one-shot packages**, in `Tasks/package/<task name>/`
+  (below). `python tools/task-package-check.py Tasks/package/<task name>` must say OK.
 - A short message to the person, in plain words: what the solver is given, the stages and their share, what is not
   scored and why, how the four builds scored, and anything still open.
+
+### The package layout
+
+Read one proved one-shot package before writing this one, and copy its frame (the files marked "frame" below are
+the same in every package): `<org>/ue5-bench-tasks`, `tasks/<newest proved T1 task>/<version>/`. If the session
+cannot read that repository, say so to the person at the sitting; do not invent the frame.
+
+```
+<task name>/
+  instruction.md            the design document, in the form of section 4
+  task.toml                 below
+  environment/
+    Dockerfile              frame
+    inputs/
+      assets/               the supplied art, with ASSETS.md (every file, its source and licence) and the
+                            licence files of each pack
+      Reference/            the pictures
+  tests/
+    test.bat                frame: runs the grader on the delivered project
+    python/                 frame: the bundled Python the grader runs on
+    TaskProbe/              frame: the input-and-capture plugin added to the copy that is played
+    grader/                 this task's grader
+    rubric.json             below
+    README.md               what the grader does, and the trace table below
+  solution/
+    project/                the reference: the finished game cut to the slice, UEGame.uproject
+  evidence/
+    README.md               every grade made through tests/test.bat: commit, run, delivery (reference, bare,
+                            naive, good art with a broken game, built another way, each model), started, reward,
+                            minutes, cost, record
+    records/<run>/          the record of each of those grades
+    machines/               one file for each machine a grade ran on
+    model-gameplay/         a video of one model's delivery in play, at least 60 seconds
+```
+
+**`task.toml`**: `version`; `artifacts = ["/workspace/exports"]`; `[metadata]` with `task_id`, `author_name`,
+`category = "unreal-engine"`, `tags`, `domain`, `domain_l2` (the buyer's genre code and name), `domain_l3`,
+`domain_l4`, `development_type = "T2"`, `requirement_form`, `capabilities`, `vl_dependency`, `source_note`,
+`domain_knowledge`, `ue_version`, and **`expert_time_minutes`: the person's real time on the game, in minutes,
+from the recording, never an estimate**; then `[agent] timeout_sec`, `[verifier] environment_mode` and
+`timeout_sec`, and the `[environment]` block (frame). Copy the frame's keys; a key this list does not name is
+kept as the frame has it.
+
+**`tests/rubric.json`**: a list, one item for each thing scored, exactly these keys: `id` (R01, R02 and on),
+`description` (what is checked, in words a reader of `instruction.md` would recognise, naming its parts and how
+many of them must pass), `dimension` (one of the buyer's dimensions, as the frame spells them), `criterion_type`,
+`criterion_necessity`, `type` (`binary` or `gradient`) and `weight` (a whole number; a penalty is negative; the
+proved packages use 10, 7 and 3, and -3 and -7 for penalties, and the stage shares of section 5 are made up of
+items of those sizes). A `gradient` item also has `levels`: what earns 1, 0.75, 0.5, 0.25 and 0, each in words
+("All 44 checks pass.", "At least three quarters of the 44 checks pass, not all."). A `binary` item has none. It
+is the real scoring: the grader reads its weights from this file, and nothing is scored that is not in it. One
+item for each stage's group of checks is the usual size (the proved packages have 6 to 31 items); the single
+checks are in the trace table.
+
+**`tests/README.md`** has the **trace table**, one row for every check the grader makes: the check's name, the
+requirement ids it traces to, the play (map, options, inputs), the measure, the threshold, and **the cheapest
+change to a build that would pass it**. `Notes/checks.md` (section 5) is written in these columns from the start,
+so the table is a copy and not a rewrite.
+
+Nothing in the package has a path of the author's machine, a person's name, or a plugin the task does not declare.
 
 ## 9. What the tools do not do yet
 
@@ -418,8 +500,9 @@ Say these to the person at hand-over rather than working round them silently:
 - The buyer's environment is a newer engine version than this pack builds on, played and captured at 1200 by 675.
   This pack's checker builds on the engine version its tools name and plays at its own size. Build the game's own
   capture and test interface at 1200 by 675 regardless.
-- The delivered package has to run end to end with the buyer's runner, with no path from the author's machine and
-  no undeclared plugin. This pack does not make that package; `Tasks/package/` is its parts, for the owner to pack.
+- The delivered package has to run end to end with the buyer's runner. This pack lays the package out
+  (section 8) and checks its layout (`tools/task-package-check.py`); it does not run it with that runner, and the
+  frame files come from a proved package, not from this pack. The owner makes the run that proves it.
 - Nothing in this pack makes the copies built another way, prepares the audit's two folders, or reads one check
   by itself: the grader's scripts under `Tasks/measures/` are written so that they can, per game.
 - The asset and rig stages are checked outside the engine (renders and bones read back in Blender). This pack has
