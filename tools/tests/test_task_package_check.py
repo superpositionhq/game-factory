@@ -10,69 +10,64 @@ spec = importlib.util.spec_from_file_location('task_package_check', TOOLS / 'tas
 tpc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tpc)
 
-INSTRUCTION = '''# A Game
+INSTRUCTION = '''# A Game: build the whole game
 
-Requirement numbers are stable. Everything marked **[exact]** is the contract. Create the project at
-`C:/workspace/exports/project/`.
+Build the game described in `/app/inputs/GDD.md`.
 
-## 1. What to build
-## 2. Rules
-| ID | Requirement |
-|---|---|
-| G1 | The ball rolls. |
-## 3. QA conditions [exact]
-| ID | Requirement |
-|---|---|
-| Q1 | QA allows 10% either way on every speed. |
-## 4. How it is checked
-The grader plays matches on fixed seeds.
-## 5. Delivery
-`C:/workspace/exports/project/UEGame.uproject`
-## 6. Yours to decide
-## 7. Not wanted
+What you have:
+- `/app/project`: an empty Unreal C++ project.
+- There is no network.
+
+What to deliver: the whole project at `/out/project`.
+
+Each part has its own start condition, and a part that does not start scores nothing. A hand-back that leaves the
+start unchanged scores 0.
 '''
-TOML = '''version = "1.3"
-artifacts = ["/workspace/exports"]
+GDD = '''# A Game: game design document
+
+Every screen size is for a 1200x675 window.
+
+## 1. Pillars and scope
+## 2. Deliverables and where they go
+## 3. Rules
+## 4. Test interface
+## 5. Build and run on Linux
+'''
+TOML = '''schema_version = "1.4"
+artifacts = ["/out/project"]
 [metadata]
-task_id = "X"
-author_name = "A"
-category = "unreal-engine"
-tags = ["ue5.8"]
-domain = "d"
-domain_l2 = "d"
-domain_l3 = "d"
-domain_l4 = "d"
-development_type = "T2"
-requirement_form = "detailed"
-capabilities = "c"
-vl_dependency = "y"
-source_note = "s"
-domain_knowledge = "k"
-ue_version = "5.8.2"
-expert_time_minutes = 450
+category = "Software"
+tags = ["Unreal Engine"]
+expert_time_estimate_hours = 12.5
+verification_explanation = "QA plays it."
 [agent]
-timeout_sec = 1.0
+timeout_sec = 28800.0
+[limits]
+max_usd = 200.0
 [verifier]
-environment_mode = "shared"
-timeout_sec = 1.0
+environment_mode = "separate"
+timeout_sec = 7200.0
 [environment]
-os = "windows"
+os = "linux"
 '''
-ITEM = dict(id='R01', description='d', dimension='x', criterion_type='Objective', criterion_necessity='Explicit', type='binary', weight=10)
+ITEM = dict(id='A1', stage='A', lane='art', title='the ball', type='gradient', weight=7)
 
 
 def make(root):
-    for d in ('environment/inputs/assets', 'tests/grader', 'solution/project', 'evidence/records'):
+    for d in ('environment/files/project', 'environment/files/inputs', 'solution', 'tests/grader', 'tools'):
         (root / d).mkdir(parents=True)
     (root / 'instruction.md').write_text(INSTRUCTION, encoding='utf-8')
     (root / 'task.toml').write_text(TOML, encoding='utf-8')
     (root / 'environment/Dockerfile').write_text('FROM scratch\n', encoding='utf-8')
-    (root / 'environment/inputs/assets/ASSETS.md').write_text('# assets\n', encoding='utf-8')
-    (root / 'tests/test.bat').write_text('rem\n', encoding='utf-8')
-    (root / 'tests/rubric.json').write_text(json.dumps([ITEM]), encoding='utf-8')
-    (root / 'tests/README.md').write_text('| Check | Requirement IDs | Play | Measure | Threshold | Cheapest change that passes it |\n|---|---|---|---|---|---|\n', encoding='utf-8')
-    (root / 'solution/project/UEGame.uproject').write_text('{}', encoding='utf-8')
-    (root / 'evidence/README.md').write_text('# proof\n', encoding='utf-8')
+    (root / 'environment/files/project/Game.uproject').write_text('{}', encoding='utf-8')
+    (root / 'environment/files/inputs/GDD.md').write_text(GDD, encoding='utf-8')
+    (root / 'solution/solve.sh').write_text('#!/bin/bash\n', encoding='utf-8')
+    (root / 'solution/reference.tar.gz').write_bytes(b'x')
+    (root / 'tests/test.sh').write_text('#!/bin/bash\n', encoding='utf-8')
+    (root / 'tests/grader/grade.py').write_text('pass\n', encoding='utf-8')
+    (root / 'tests/grader/rubric.json').write_text(json.dumps([ITEM, dict(ITEM, id='Q1', stage='Q', title='flicker (hidden)', weight=3)]), encoding='utf-8')
+    (root / 'tests/grader/start_digest.json').write_text('{}', encoding='utf-8')
+    (root / 'tools/FREEZE.md').write_text('# freeze\n', encoding='utf-8')
 
 
 class TaskPackageCheck(unittest.TestCase):
@@ -83,44 +78,47 @@ class TaskPackageCheck(unittest.TestCase):
         self.pkg.mkdir()
         make(self.pkg)
 
+    def bad(self):
+        return '\n'.join(tpc.check(self.pkg))
+
     def test_whole_package_is_ok(self):
         self.assertEqual(tpc.check(self.pkg), [])
 
     def test_missing_parts_are_named(self):
-        (self.pkg / 'tests/test.bat').unlink()
-        (self.pkg / 'solution/project/UEGame.uproject').unlink()
-        bad = '\n'.join(tpc.check(self.pkg))
-        self.assertIn('tests/test.bat', bad)
+        (self.pkg / 'tests/test.sh').unlink()
+        (self.pkg / 'environment/files/project/Game.uproject').unlink()
+        (self.pkg / 'solution/reference.tar.gz').unlink()
+        bad = self.bad()
+        self.assertIn('tests/test.sh', bad)
         self.assertIn('.uproject', bad)
+        self.assertIn('reference.tar.gz', bad)
+
+    def test_start_must_be_empty(self):
+        (self.pkg / 'environment/files/project/Content').mkdir()
+        (self.pkg / 'environment/files/project/Content/A.uasset').write_bytes(b'x')
+        self.assertIn('empty project', self.bad())
 
     def test_rubric_form(self):
-        (self.pkg / 'tests/rubric.json').write_text(json.dumps([dict(ITEM, extra=1), dict(ITEM, id='R02', type='maybe'), dict(ITEM, id='R03', weight=0)]), encoding='utf-8')
-        bad = '\n'.join(tpc.check(self.pkg))
+        (self.pkg / 'tests/grader/rubric.json').write_text(json.dumps([dict(ITEM, extra=1), dict(ITEM, id='B2', type='maybe'), dict(ITEM, id='A3', weight=0)]), encoding='utf-8')
+        bad = self.bad()
         self.assertIn('rubric item 1', bad)
-        self.assertIn('R02', bad)
-        self.assertIn('R03', bad)
+        self.assertIn('B2', bad)
+        self.assertIn('A3', bad)
 
-    def test_instruction_form_and_machine_paths(self):
-        text = INSTRUCTION.replace('## 4. How it is checked', '## 4. Notes') + '\nbuilt at C:\\Users\\someone\\game\n'
-        (self.pkg / 'instruction.md').write_text(text, encoding='utf-8')
-        bad = '\n'.join(tpc.check(self.pkg))
-        self.assertIn('How it is checked', bad)
+    def test_instruction_gdd_and_machine_paths(self):
+        (self.pkg / 'instruction.md').write_text(INSTRUCTION.replace('/out/project', 'the output folder') + '\nbuilt at /Users/someone/game\n', encoding='utf-8')
+        (self.pkg / 'environment/files/inputs/GDD.md').write_text(GDD.replace('## 4. Test interface\n', ''), encoding='utf-8')
+        bad = self.bad()
+        self.assertIn('/out/project', bad)
+        self.assertIn('test interface', bad)
         self.assertIn("somebody's machine", bad)
 
-    def test_gradient_levels(self):
-        levels = {'1': 'all', '0.75': 'most', '0.5': 'half', '0.25': 'some', '0': 'few'}
-        good = dict(ITEM, id='R02', type='gradient', levels=levels)
-        (self.pkg / 'tests/rubric.json').write_text(json.dumps([ITEM, good]), encoding='utf-8')
-        self.assertEqual(tpc.check(self.pkg), [])
-        (self.pkg / 'tests/rubric.json').write_text(json.dumps([dict(good, levels={'1': 'all'}), dict(ITEM, id='R03', levels=levels)]), encoding='utf-8')
-        bad = '\n'.join(tpc.check(self.pkg))
-        self.assertIn('R02', bad)
-        self.assertIn('R03', bad)
-
-    def test_expert_minutes(self):
-        (self.pkg / 'task.toml').write_text(TOML.replace('expert_time_minutes = 450', 'expert_time_minutes = 0'), encoding='utf-8')
+    def test_task_toml(self):
+        (self.pkg / 'task.toml').write_text(TOML.replace('os = "linux"', 'os = "windows"').replace('max_usd = 200.0\n', ''), encoding='utf-8')
+        bad = self.bad()
+        self.assertIn('max_usd', bad)
         if tpc.tomllib:
-            self.assertIn('expert_time_minutes', '\n'.join(tpc.check(self.pkg)))
+            self.assertIn('linux', bad)
 
 
 if __name__ == '__main__':
