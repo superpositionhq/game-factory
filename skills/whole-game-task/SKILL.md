@@ -424,13 +424,18 @@ page of rows after this one means the steps were too coarse: write it down in `N
   first (the buyer's model and the screening model); the costly ones only when the first results are inside the
   bands of section 1. The runs are the owner's to start. `tools/task-try.py` runs one on this PC for an agent that
   is installed here; a session runs it only when the person directing the game says they are the owner and says to.
-- **Scores stand as graded.** Never change a check, a mark or the rubric to move a score. When the task is valid,
-  stop changing it.
+- **While the task is being built, a model run is evidence about the grader, and the grader is repaired from
+  it.** A check that failed a delivery which plainly has the thing, a check a poor delivery passed, a measure
+  that stopped: fix it, grade the four builds and the saved deliveries again, and go on. This needs no new
+  version and no question to the person; write what changed in `Notes/morning.md`. What is never done is
+  changing a check or a mark only because a score is wanted higher or lower. **Once the task has been handed
+  over, scores stand as graded** and the task is not changed.
 - **Read every odd score.** Separate a real miss by the model from a fault of the platform or of the grader. A
   platform fault is run again, not scored. A person looks at one model's delivery, and a gameplay video of it (at
   least 60 seconds) is kept as evidence.
-- **A task that misses the bar, or whose grader a run showed to be wrong, gets a new version** (`-v2` in its name),
-  with what changed and why in `Notes/versions.md`. A version that has a result is never run again. A harder form
+- **A handed-over task that misses the bar, or whose grader a run showed to be wrong, gets a new version** (`-v2`
+  in its name), with what changed and why in `Notes/versions.md`. A handed-over version that has a result is
+  never run again. A harder form
   (for example the same task with the pictures withheld, `task-try.py --without-pictures`) is a new version of the
   same task, never a second task, and it has to stay a fair task: every check whose thing only a picture showed
   comes out of that version.
